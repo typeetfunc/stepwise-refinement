@@ -1,0 +1,18 @@
+---
+id: LimitsService
+name: Limits Service
+version: 0.0.1
+summary: Считает и резервирует кредитный лимит клиента.
+owners:
+  - bnpl-platform
+sends:
+  - id: LimitReserved
+    to:
+      - id: bnpl.events
+---
+
+## Обзор
+
+Проверяет доступный лимит клиента и резервирует сумму под рассрочку.
+
+<NodeGraph />

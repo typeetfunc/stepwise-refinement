@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CreateInstallmentPlan",
+  "type": "object",
+  "required": ["customerId", "orderId", "amount", "installmentsCount"],
+  "properties": {
+    "customerId": { "type": "string", "format": "uuid" },
+    "orderId": { "type": "string" },
+    "amount": { "type": "number", "description": "Сумма покупки" },
+    "currency": { "type": "string", "default": "RUB" },
+    "installmentsCount": { "type": "integer", "enum": [4, 6, 12] }
+  }
+}

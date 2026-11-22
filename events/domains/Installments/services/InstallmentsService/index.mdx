@@ -1,0 +1,24 @@
+---
+id: InstallmentsService
+name: Installments Service
+version: 0.0.1
+summary: Создаёт и ведёт планы рассрочки (.NET).
+owners:
+  - bnpl-platform
+receives:
+  - id: CreateInstallmentPlan
+  - id: LimitReserved
+    from:
+      - id: bnpl.events
+sends:
+  - id: InstallmentPlanCreated
+    to:
+      - id: bnpl.events
+---
+
+## Обзор
+
+Принимает команду на создание рассрочки, ждёт резервирования лимита и
+публикует событие о созданном плане платежей.
+
+<NodeGraph />
