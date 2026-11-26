@@ -24,3 +24,5 @@ source/    код сервисов
 (MIT, commit `3968cc9`). Обновить: `npx skills add event-catalog/skills --skill catalog-documentation-creator`.
 
 Как запускать каталог — см. [`events/README.md`](events/README.md).
+
+Теоретическая база (пошаговое уточнение, Event-B, contract-based design, SDD): [`docs/refinement-background.md`](docs/refinement-background.md).
