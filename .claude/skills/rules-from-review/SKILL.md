@@ -1,0 +1,157 @@
+---
+name: rules-from-review
+description: Step 5 (post-review) of the delivery pipeline. Collects all review comments for a task, distils them into repository rules, and for each rule either automates it with a checking tool (linter, Semgrep, CodeQL, dependency-cruiser, code-maat, Glean, fitness functions, ...) or records it as an agent rule. Works on branch check/<task-id> created from feature/<task-id>. Use when the user runs /rules-from-review <task-id> or asks to turn review feedback into rules or checks.
+argument-hint: <task-id> [PR number(s) or path to exported review comments]
+allowed-tools: Read, Write, Edit, Glob, Grep, Skill, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh api:*), Bash(npm:*), Bash(npx:*)
+disable-model-invocation: true
+---
+
+# Turn review feedback into repository rules
+
+You are running step 5, the post-review step, of the pipeline
+**rfc → event → test → feature → check**. The task's branches have been reviewed.
+Your job is to learn from that review so the same remarks never have to be made again:
+every recurring or generalisable remark becomes a **rule**, and every rule is enforced
+either **by a tool** (preferred) or, when that is not possible, **by an agent rule** that
+Claude reads on every future task.
+
+## Input
+
+Arguments: `$ARGUMENTS`
+
+- The first token is the task id, `<task-id>`. If it is missing, ask for it and stop.
+- Optional extra tokens: PR numbers, PR URLs, or a path to a file with exported review
+  comments. If none are given, find the sources yourself (Step 1).
+
+## Step 1. Collect the review comments
+
+Collect comments from **all** branches of the task: `rfc/<task-id>`, `event/<task-id>`,
+`test/<task-id>`, `feature/<task-id>`.
+
+1. If the repository has a GitHub remote and `gh` is available, find the PRs:
+   `gh pr list --state all --search "<task-id>" --json number,title,headRefName,url`
+   and keep those whose head branch is one of the four above (or that the user named).
+2. For each PR, fetch every kind of feedback:
+   - inline review comments: `gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate`
+   - review summaries: `gh api repos/{owner}/{repo}/pulls/<n>/reviews --paginate`
+   - conversation comments: `gh api repos/{owner}/{repo}/issues/<n>/comments --paginate`
+   Keep author, file, line, diff hunk, body, and whether the thread was resolved.
+3. If there is no remote or no PR, ask the user to paste the comments or give a file
+   (any tool's export is fine). Do not invent review feedback.
+4. Drop noise: bot status messages, "LGTM", thanks, questions that were only answered and
+   led to no change. Keep remarks that asked for a change or stated a preference.
+
+Show the user how many comments you collected per branch before moving on.
+
+## Step 2. Distil the rules
+
+1. Group comments that express the same concern (even if worded differently or on
+   different files).
+2. For each group write **one rule**: a short imperative statement that is general enough
+   to apply to future code, plus a *why* (the reviewer's reasoning) and one bad / good
+   example taken from the reviewed diff.
+3. Skip one-off remarks that only concern this task's business logic; list them separately
+   as "not generalised" so the user can override you.
+4. Check `docs/review-rules.md` and `.claude/rules/` for rules that already exist. If an
+   existing rule covers the remark, the fact that it was broken again is a signal: either
+   the rule is unclear, or it should be automated. Update it instead of adding a duplicate.
+5. Give each new rule a stable id: `R-<area>-<nnn>` (for example `R-events-004`).
+
+## Step 3. Decide how each rule is enforced
+
+Read [references/check-classes.md](references/check-classes.md). For every rule decide:
+
+- **Class** — which class of check it belongs to (style, lint, types, contracts,
+  architecture, security/dataflow, dependencies, code health/history, tests, docs/process,
+  catalog fitness).
+- **Automatable?** — `yes`, `partly`, or `no`, using the criteria in the reference:
+  the rule must be objective, decidable from the repository's artefacts (code, schemas,
+  catalog, git history, config), and checkable with an acceptable false-positive rate.
+- **Tool** — pick a tool that fits *this repository's stack*. Detect the stack first
+  (`package.json`, `pyproject.toml`, `go.mod`, `pom.xml`/`build.gradle`, `*.csproj`,
+  existing linters and CI). Prefer, in this order:
+  1. a rule or option in a tool the repository already uses;
+  2. a custom rule in such a tool (ESLint `no-restricted-imports`, Semgrep pattern,
+     EventCatalog fitness function, dependency-cruiser rule);
+  3. a new tool — only if 1 and 2 cannot express the rule.
+- For `partly`: automate the detectable part and write an agent rule for the rest.
+
+Present the result as a table to the user:
+
+| Id | Rule | Class | Automatable | Enforcement (tool + where) | Source comments |
+|----|------|-------|-------------|----------------------------|-----------------|
+
+Wait for the user's confirmation. Explicitly list every **new dependency or tool** you plan
+to install and every **CI change**, and get a yes for those.
+
+## Step 4. Create the branch
+
+- If `check/<task-id>` already exists, switch to it and merge `feature/<task-id>` into it,
+  asking before resolving conflicts.
+- Otherwise: `git switch -c check/<task-id> feature/<task-id>`.
+
+## Step 5. Implement automated checks
+
+For every rule with `yes` or `partly`:
+
+1. Install the tool if needed, pinned to an exact version, as a dev dependency of the
+   right package (root, `events/`, a service in `source/`).
+2. Add the configuration (the rule itself), with a comment that references the rule id.
+3. Wire it in so it runs **without anyone remembering to**:
+   - a script in the relevant `package.json` (or Makefile / task runner), and the
+     aggregate `check` script that runs all checks;
+   - the pre-commit hook if the repository has one (husky, lefthook, pre-commit);
+   - CI if the repository has a pipeline (`.github/workflows/`, `.gitlab-ci.yml`, ...).
+     If there is no CI yet, add the command to `docs/review-rules.md` and tell the user.
+4. **Prove the check works:** run it on the current code. Then confirm it actually catches
+   the problem: temporarily reintroduce the bad example from the review (or point it at
+   the commit before the fix) and show that the check fails. Revert the temporary change.
+5. If the check finds existing violations:
+   - in code of this task: fix them on this branch;
+   - in older code: do not mass-rewrite. Use the tool's baseline / warning mode, or scope
+     the rule to new code, and ask the user how to proceed.
+
+## Step 6. Write agent rules
+
+For every rule with `no` (and the manual part of `partly`):
+
+- Write it to `.claude/rules/<area>.md` (create the file if needed; `<area>` is for
+  example `rfcs`, `events`, `tests`, `source`, `general`). Claude Code loads these files
+  as project memory. If a rule applies only to some paths, scope it with a `paths:` list
+  in the file's frontmatter.
+- Each rule: the id, the imperative statement, the *why*, a bad / good example. Keep it
+  short; an agent must be able to act on it without reading the review.
+- If the rule changes how a pipeline step should work (for example "every RFC must list
+  invariants"), also update that step's `SKILL.md` or `rfcs/TEMPLATE.md`, and say so.
+
+## Step 7. Update the rule registry
+
+Keep `docs/review-rules.md` as the single list of all rules. Create it if missing. One row
+per rule:
+
+| Id | Rule | Class | Enforcement | Where | Added in |
+|----|------|-------|-------------|-------|----------|
+| R-events-004 | Every event has a JSON Schema with `required` fields | catalog fitness | automated | `events/fitness/events-have-required-fields.fitness.ts` | `<task-id>` |
+| R-source-011 | Domain errors are not swallowed in consumers | — | agent rule | `.claude/rules/source.md` | `<task-id>` |
+
+Also list the "not generalised" remarks from Step 2 under a short section for this task.
+
+## Step 8. Verify and commit
+
+1. Run the full aggregate check (`npm run check` or equivalent) and the existing
+   pipeline checks (`npm run lint` and `npm run fitness` in `events/`, tests). Everything
+   must pass.
+2. `git add` the changed config, scripts, CI, rules and `docs/review-rules.md`.
+3. Commit with the message `chore(<task-id>): rules from review` and list the rule ids in
+   the body.
+4. Do not push unless the user asks.
+
+## Finish
+
+Tell the user:
+
+- the branch (`check/<task-id>`);
+- how many comments were collected and how many rules came out of them;
+- which rules are now automated (tool, command) and proven to catch the original problem;
+- which rules became agent rules and where they are;
+- any new dependencies, CI changes, baselines or open decisions.
