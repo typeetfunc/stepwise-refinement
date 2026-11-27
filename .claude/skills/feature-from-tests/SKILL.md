@@ -1,6 +1,6 @@
 ---
 name: feature-from-tests
-description: Step 4 (final) of the delivery pipeline. Creates branch feature/<task-id> from test/<task-id> and implements the code changes in source/ until the RFC is satisfied and the integration tests pass. Use when the user runs /feature-from-tests <task-id> or asks to implement a pipeline task.
+description: Step 4 of the delivery pipeline. Creates branch feature/<task-id> from test/<task-id> and implements the code changes in source/ until the RFC is satisfied and the integration tests pass. Use when the user runs /feature-from-tests <task-id> or asks to implement a pipeline task.
 argument-hint: <task-id>
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(npm:*), Bash(npx:*)
 disable-model-invocation: true
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 # Implement a task
 
-You are running step 4, the last step, of the pipeline **rfc → event → test → feature**.
+You are running step 4 of the pipeline **rfc → event → test → feature → check**.
 Your job is to change the code in `source/` so that it does what the RFC describes,
 matches the contracts in the event catalog, and makes the integration tests pass.
 
@@ -71,4 +71,4 @@ Run the build, linters, unit tests and the integration tests (commands from
 Tell the user the branch (`feature/<task-id>`), a summary of the code changes per
 service, the test results, anything that deviates from the RFC, and that the branch chain
 is ready for review: `rfc/<task-id>` → `event/<task-id>` → `test/<task-id>` →
-`feature/<task-id>`.
+`feature/<task-id>`. After the review, the next step is `/rules-from-review <task-id>`.
