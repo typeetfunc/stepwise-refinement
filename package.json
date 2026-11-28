@@ -20,11 +20,12 @@
     "format:check": "prettier --check .",
     "arch": "depcruise source tests",
     "catalog:check": "npm --prefix events run lint && npm --prefix events run fitness",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run arch && npm run traceability && npm run catalog:check",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run arch && npm run traceability && npm run step-scope && npm run catalog:check",
     "start": "tsx source/installments/src/main.ts",
     "test:unit": "vitest run -c vitest.unit.config.mts",
     "mutation:unit": "stryker run stryker.unit.config.mjs",
-    "mutation:integration": "MUTATION=1 tsx tests/harness/with-infra.ts -- stryker run"
+    "mutation:integration": "MUTATION=1 tsx tests/harness/with-infra.ts -- stryker run",
+    "step-scope": "node scripts/step-scope.mjs"
   },
   "dependencies": {
     "@opentelemetry/api": "1.9.0",

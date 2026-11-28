@@ -24,7 +24,6 @@ export interface ActivityDeps {
   ledger: LimitsLedger;
   producer: Producer;
   topic: string;
-  clock: () => Date;
 }
 
 async function inSpan<T>(
@@ -101,8 +100,13 @@ export function createActivities(deps: ActivityDeps) {
       });
     },
 
-    async publishPlanCreated(request: CreateInstallmentPlan, carrier: TraceCarrier): Promise<Installment[]> {
-      const createdAt = deps.clock();
+    /** `requestedAt` comes from the workflow, so every retry publishes the same payload (R-source-001). */
+    async publishPlanCreated(
+      request: CreateInstallmentPlan,
+      carrier: TraceCarrier,
+      requestedAt: string,
+    ): Promise<Installment[]> {
+      const createdAt = new Date(requestedAt);
       const installments = buildSchedule(request.amountMinor, request.installmentsCount, createdAt);
       const { planId, customerId, orderId, amountMinor, currency } = request;
       const payload = {
@@ -112,7 +116,7 @@ export function createActivities(deps: ActivityDeps) {
         amountMinor,
         currency,
         installments,
-        createdAt: createdAt.toISOString(),
+        createdAt: requestedAt,
       };
       await publish('InstallmentPlanCreated', request, payload, carrier, () => {
         countFlowStep('plan-created', 'success');
@@ -124,7 +128,11 @@ export function createActivities(deps: ActivityDeps) {
       return installments;
     },
 
-    async publishPlanRejected(request: CreateInstallmentPlan, carrier: TraceCarrier): Promise<void> {
+    async publishPlanRejected(
+      request: CreateInstallmentPlan,
+      carrier: TraceCarrier,
+      requestedAt: string,
+    ): Promise<void> {
       const { planId, customerId, orderId, amountMinor, currency } = request;
       const reason = 'LIMIT_EXCEEDED';
       const payload = {
@@ -134,7 +142,7 @@ export function createActivities(deps: ActivityDeps) {
         amountMinor,
         currency,
         reason,
-        rejectedAt: deps.clock().toISOString(),
+        rejectedAt: requestedAt,
       };
       await publish('InstallmentPlanRejected', request, payload, carrier, () => {
         countFlowStep('plan-rejected', 'success');

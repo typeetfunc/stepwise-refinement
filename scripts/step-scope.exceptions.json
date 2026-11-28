@@ -1,0 +1,14 @@
+{
+  "_comment": "Accepted violations of R-process-001, found when the rule was added (EX-1 review). Do not add new entries: move tooling changes to chore/* or check/* instead.",
+  "test/EX-1": ["package.json"],
+  "feature/EX-1": [
+    ".dependency-cruiser.cjs",
+    ".pipeline/config.yml",
+    "package-lock.json",
+    "package.json",
+    "stryker.config.mjs",
+    "stryker.unit.config.mjs",
+    "tsconfig.json",
+    "vitest.unit.config.mts"
+  ]
+}

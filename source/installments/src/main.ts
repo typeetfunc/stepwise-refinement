@@ -27,10 +27,20 @@ async function main(): Promise<void> {
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
+      // Flush telemetry whatever happens, and report a failed stop (R-source-005).
       void app
         .stop()
-        .then(() => telemetry.shutdown())
-        .finally(() => process.exit(0));
+        .then(
+          () => 0,
+          (err: unknown) => {
+            console.error(err);
+            return 1;
+          },
+        )
+        .then(async (code) => {
+          await telemetry.shutdown().catch((err: unknown) => console.error(err));
+          process.exit(code);
+        });
     });
   }
 }

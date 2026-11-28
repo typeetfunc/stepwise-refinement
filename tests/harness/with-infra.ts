@@ -21,7 +21,14 @@ async function main(): Promise<number> {
       TEST_KAFKA_BROKERS: infra.kafkaBrokers.join(','),
     },
   });
-  const code = await new Promise<number>((resolve) => child.on('exit', (c) => resolve(c ?? 1)));
+  // 'error' (for example ENOENT) comes without 'exit': treat it as a failed run (R-tests-001).
+  const code = await new Promise<number>((resolve) => {
+    child.once('exit', (c) => resolve(c ?? 1));
+    child.once('error', (err) => {
+      console.error(err);
+      resolve(1);
+    });
+  });
   await infra.stop();
   return code;
 }

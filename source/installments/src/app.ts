@@ -24,48 +24,62 @@ export interface RunningApp {
   stop(): Promise<void>;
 }
 
+/**
+ * Starts producer, worker and HTTP server in that order. If a later part fails, the parts
+ * already started are stopped in reverse order before the error is rethrown (R-source-005).
+ */
 export async function startApp(config: AppConfig): Promise<RunningApp> {
-  const kafka = new Kafka({
-    clientId: 'installments-service',
-    brokers: config.kafka.brokers,
-    logLevel: logLevel.NOTHING,
-  });
-  const producer = kafka.producer({
-    createPartitioner: Partitioners.DefaultPartitioner,
-    allowAutoTopicCreation: false,
-  });
-  await producer.connect();
+  const stops: Array<() => Promise<unknown>> = [];
+  const stopAll = async () => {
+    for (const stop of stops.reverse()) await stop().catch(() => undefined);
+  };
+  try {
+    const kafka = new Kafka({
+      clientId: 'installments-service',
+      brokers: config.kafka.brokers,
+      logLevel: logLevel.NOTHING,
+    });
+    const producer = kafka.producer({
+      createPartitioner: Partitioners.DefaultPartitioner,
+      allowAutoTopicCreation: false,
+    });
+    await producer.connect();
+    stops.push(() => producer.disconnect());
 
-  const workerConnection = await NativeConnection.connect({ address: config.temporal.address });
-  const worker = await Worker.create({
-    connection: workerConnection,
-    namespace: config.temporal.namespace,
-    taskQueue: config.temporal.taskQueue,
-    ...(config.workflowBundlePath
-      ? { workflowBundle: { codePath: config.workflowBundlePath } }
-      : { workflowsPath: join(__dirname, 'workflows.ts') }),
-    activities: createActivities({
-      ledger: new LimitsLedger(config.limitOf),
-      producer,
-      topic: config.kafka.topic,
-      clock: config.clock,
-    }),
-  });
-  const running = worker.run();
-
-  const connection = await Connection.connect({ address: config.temporal.address });
-  const client = new Client({ connection, namespace: config.temporal.namespace });
-  const server = createApi({ client, taskQueue: config.temporal.taskQueue });
-  await new Promise<void>((resolve) => server.listen(config.http.port, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    async stop() {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+    const workerConnection = await NativeConnection.connect({ address: config.temporal.address });
+    stops.push(() => workerConnection.close());
+    const worker = await Worker.create({
+      connection: workerConnection,
+      namespace: config.temporal.namespace,
+      taskQueue: config.temporal.taskQueue,
+      ...(config.workflowBundlePath
+        ? { workflowBundle: { codePath: config.workflowBundlePath } }
+        : { workflowsPath: join(__dirname, 'workflows.ts') }),
+      activities: createActivities({ ledger: new LimitsLedger(config.limitOf), producer, topic: config.kafka.topic }),
+    });
+    const running = worker.run();
+    stops.push(async () => {
       worker.shutdown();
       await running;
-      await Promise.allSettled([connection.close(), workerConnection.close(), producer.disconnect()]);
-    },
-  };
+    });
+
+    const connection = await Connection.connect({ address: config.temporal.address });
+    stops.push(() => connection.close());
+    const client = new Client({ connection, namespace: config.temporal.namespace });
+    const server = createApi({ client, taskQueue: config.temporal.taskQueue, clock: config.clock });
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject); // EADDRINUSE and friends
+      server.listen(config.http.port, '127.0.0.1', () => {
+        server.off('error', reject);
+        resolve();
+      });
+    });
+    stops.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const { port } = server.address() as AddressInfo;
+
+    return { baseUrl: `http://127.0.0.1:${port}`, stop: stopAll };
+  } catch (err) {
+    await stopAll();
+    throw err;
+  }
 }

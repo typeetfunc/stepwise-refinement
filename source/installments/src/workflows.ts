@@ -12,19 +12,21 @@ const { reserveLimit, publishPlanCreated, publishPlanRejected } = proxyActivitie
   startToCloseTimeout: '30 seconds',
 });
 
+/** `requestedAt` (ISO time of the accepted request) is fixed once, so activity retries publish identical payloads. */
 export async function installmentPlanWorkflow(
   request: CreateInstallmentPlan,
   carrier: TraceCarrier,
+  requestedAt: string,
 ): Promise<PlanState> {
   let state: PlanState = { ...request, status: 'PENDING' };
   setHandler(statusQuery, () => state);
 
   const outcome = await reserveLimit(request, carrier);
   if (outcome === 'reserved') {
-    const installments = await publishPlanCreated(request, carrier);
+    const installments = await publishPlanCreated(request, carrier, requestedAt);
     state = { ...request, status: 'ACTIVE', installments };
   } else {
-    await publishPlanRejected(request, carrier);
+    await publishPlanRejected(request, carrier, requestedAt);
     state = { ...request, status: 'REJECTED', reason: 'LIMIT_EXCEEDED' };
   }
   return state;

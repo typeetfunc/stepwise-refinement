@@ -48,7 +48,9 @@ export function validateCreateInstallmentPlan(input: unknown): Validation {
     if (!FIELDS.includes(key)) details.push({ field: key, message: 'is not allowed' });
   }
   if (details.length > 0) return { ok: false, details };
-  return { ok: true, value: body as unknown as CreateInstallmentPlan };
+  // Ids are canonical: a UUID in any letter case is the same plan (R-source-003).
+  const value = { ...(body as unknown as CreateInstallmentPlan), planId: (body['planId'] as string).toLowerCase() };
+  return { ok: true, value };
 }
 
 /** True if both requests carry the same command (used for idempotency by planId). */

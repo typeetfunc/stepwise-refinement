@@ -21,6 +21,7 @@ import type { installmentPlanWorkflow } from './workflows';
 export interface ApiDeps {
   client: Client;
   taskQueue: string;
+  clock: () => Date;
 }
 
 const PATH = '/installment-plans';
@@ -39,11 +40,31 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+/** A command is a few hundred bytes; larger bodies are refused unread (R-source-004). */
+export const MAX_BODY_BYTES = 16 * 1024;
+
+type Body = { tooLarge: true } | { tooLarge: false; json: unknown };
+
+async function readJson(req: IncomingMessage): Promise<Body> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY_BYTES) return { tooLarge: true };
+    chunks.push(chunk as Buffer);
+  }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return { tooLarge: false, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) };
+  } catch {
+    return { tooLarge: false, json: undefined };
+  }
+}
+
+/** Decodes a path segment; undefined for a malformed escape (R-source-002). */
+function decodePathSegment(segment: string): string | undefined {
+  try {
+    // eslint-disable-next-line no-restricted-globals -- the one guarded use (R-source-002)
+    return decodeURIComponent(segment);
   } catch {
     return undefined;
   }
@@ -53,13 +74,14 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 async function handle(
   res: ServerResponse,
   req: IncomingMessage,
+  path: string,
   message: string,
   fn: (span: Span) => Promise<Reply>,
 ): Promise<void> {
   const startedAt = performance.now();
   await tracer().startActiveSpan(
     `${SERVICE} process ${message}`,
-    { kind: SpanKind.SERVER, attributes: { 'http.request.method': req.method ?? '', 'url.path': req.url ?? '' } },
+    { kind: SpanKind.SERVER, attributes: { 'http.request.method': req.method ?? '', 'url.path': path } },
     async (span) => {
       let reply: Reply;
       try {
@@ -77,6 +99,12 @@ async function handle(
       span.end();
     },
   );
+}
+
+function tooLarge(): Reply {
+  log(SeverityNumber.WARN, 'installment_plan.payload_too_large', { 'limit.bytes': MAX_BODY_BYTES });
+  countFlowStep('create-installment-plan', 'rejected');
+  return { status: 413, body: { error: 'PAYLOAD_TOO_LARGE' }, outcome: 'rejected', errorType: 'PAYLOAD_TOO_LARGE' };
 }
 
 async function createPlan(deps: ApiDeps, input: unknown, span: Span): Promise<Reply> {
@@ -102,7 +130,7 @@ async function createPlan(deps: ApiDeps, input: unknown, span: Span): Promise<Re
       taskQueue: deps.taskQueue,
       workflowId: workflowId(request.planId),
       workflowIdReusePolicy: 'REJECT_DUPLICATE',
-      args: [request, currentCarrier()],
+      args: [request, currentCarrier(), deps.clock().toISOString()],
     });
   } catch (err) {
     if (err instanceof WorkflowExecutionAlreadyStartedError) return repeatedPlan(deps, request, span);
@@ -137,7 +165,8 @@ async function queryPlan(deps: ApiDeps, planId: string): Promise<PlanState | und
   }
 }
 
-async function getPlan(deps: ApiDeps, planId: string, span: Span): Promise<Reply> {
+async function getPlan(deps: ApiDeps, rawPlanId: string, span: Span): Promise<Reply> {
+  const planId = rawPlanId.toLowerCase(); // ids are canonical lower case (R-source-003)
   span.setAttribute('plan.id', planId);
   const plan = isUuid(planId) ? await queryPlan(deps, planId) : undefined;
   if (!plan) {
@@ -152,13 +181,17 @@ export function createApi(deps: ApiDeps): Server {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const route = async () => {
       if (req.method === 'POST' && url.pathname === PATH) {
-        const input = await readJson(req);
-        return handle(res, req, 'CreateInstallmentPlan', (span) => createPlan(deps, input, span));
+        return handle(res, req, url.pathname, 'CreateInstallmentPlan', async (span) => {
+          const body = await readJson(req);
+          if (body.tooLarge) return tooLarge();
+          return createPlan(deps, body.json, span);
+        });
       }
       const match = /^\/installment-plans\/([^/]+)$/.exec(url.pathname);
       if (req.method === 'GET' && match) {
-        const planId = decodeURIComponent(match[1]!);
-        return handle(res, req, 'GetInstallmentPlan', (span) => getPlan(deps, planId, span));
+        return handle(res, req, url.pathname, 'GetInstallmentPlan', (span) =>
+          getPlan(deps, decodePathSegment(match[1]!) ?? '', span),
+        );
       }
       send(res, 404, { error: 'NOT_FOUND' });
     };
