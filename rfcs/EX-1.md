@@ -62,7 +62,8 @@ Nothing exists: no domains, services, messages or flows in the catalog, no code 
      A customer without a configured limit has limit `0`.
    - `publishPlanCreated(...)`: builds the schedule with the domain function (below) and
      publishes `InstallmentPlanCreated@0.0.1` to Kafka topic `bnpl.installments.events`,
-     key `planId`, header `traceparent`.
+     key `planId`, header `traceparent`. A failed publish fails the activity and Temporal
+     retries it (default retry policy, no maximum attempts) until the broker accepts it.
    - `publishPlanRejected(...)`: publishes `InstallmentPlanRejected@0.0.1`, reason
      `LIMIT_EXCEEDED`.
 
@@ -176,6 +177,25 @@ Scenario: Unknown plan
 ```
 
 (Reading an existing plan is part of UC-EX-1-01.1 and UC-EX-1-01.3.)
+
+### UC-EX-1-03: Survive an event broker outage
+
+**As a** merchant checkout **I want** an accepted plan to be published even if Kafka is
+briefly unavailable **so that** no accepted plan is lost and none is published twice.
+
+```gherkin
+@UC-EX-1-03.1
+Scenario: Kafka is unavailable when the plan is published, then comes back
+  Given customer "c-9" has a limit of 100000
+  And the topic "bnpl.installments.events" cannot be written to
+  When the checkout creates plan "P9" for amountMinor 30000
+  Then the response is 202 with status "PENDING"
+  And GET /installment-plans/P9 stays "PENDING" while the topic cannot be written to
+  When the topic can be written to again
+  Then exactly one InstallmentPlanCreated is published for "P9"
+  And GET /installment-plans/P9 returns status "ACTIVE"
+  And the limit of "c-9" is reserved once (30000)
+```
 
 ## Invariants and models
 
@@ -368,7 +388,11 @@ names (customer ids are opaque).
 | UC-EX-1-01.6 | `installment_plan.validation_failed` WARN `fields` (names only, no values) | `S` status 400, attribute `error.type=VALIDATION_FAILED`, span status UNSET; no activity spans | `messaging_messages_processed_total{message=CreateInstallmentPlan,outcome=rejected}` +1; `flow_step_total{step=create-installment-plan,outcome=rejected}` +1; no reservation or publish metrics |
 | UC-EX-1-01.7 | second request: `installment_plan.duplicate` INFO `plan.id` | second `S` status 202, `plan.duplicate=true`; no new activity spans | `messaging_messages_processed_total{outcome=success}` +2 for the two requests; `messaging_messages_published_total{message=InstallmentPlanCreated}` +1 in total; `installments_limit_reservations_total{outcome=reserved}` +1 |
 | UC-EX-1-01.8 | `installment_plan.conflict` WARN `plan.id` | `S` status 409, `error.type=PLAN_ID_CONFLICT` | `messaging_messages_processed_total{message=CreateInstallmentPlan,outcome=rejected}` +1; no new publish |
+| UC-EX-1-03.1 | each failed attempt: `activity.failed` ERROR `plan.id, activity, error.type`; then the logs of UC-EX-1-01.1 once | each failed attempt: `InstallmentsService publish InstallmentPlanCreated` PRODUCER with status ERROR and a recorded exception, child of `S`; one successful publish span at the end; one `reserveLimit` span | `messaging_publish_failures_total{message=InstallmentPlanCreated,version=0.0.1}` ≥ +1; `messaging_messages_published_total{message=InstallmentPlanCreated}` +1 in total; `installments_limit_reservations_total{outcome=reserved}` +1; `flow_step_total{step=plan-created,outcome=success}` +1 |
 | UC-EX-1-02.1 | `installment_plan.not_found` INFO `plan.id` | `InstallmentsService process GetInstallmentPlan` SERVER, status 404, `error.type=PLAN_NOT_FOUND` | `messaging_messages_processed_total{message=GetInstallmentPlan,version=0.0.1,outcome=rejected}` +1 |
+
+`messaging_publish_failures_total{service, message, version}` counts failed publish attempts
+(the attempt is retried by Temporal); it is the alert signal for broker problems.
 
 Metric labels are only `service`, `message`, `version`, `outcome`, `flow`, `step`: never
 `plan.id`, `customer.id` or amounts. Unexpected failures (Kafka down, Temporal unavailable)
@@ -378,6 +402,10 @@ set span status ERROR with the exception recorded, log ERROR and count `outcome=
 
 - Infrastructure: Temporal dev server and Redpanda from the test harness; the service
   starts in-process with a fixed clock and fixture limits.
+- Broker outage (UC-EX-1-03.1): the test uses its own Redpanda container, so making the
+  topic unwritable (it does not exist; the service never creates topics) affects no other
+  test. The topic is created after the first failed attempts; Temporal's activity retry
+  publishes the plan.
 - Temporal activity retry: the duplicate-delivery cases are covered at the API level
   (UC-EX-1-01.7) and by the model-based test (INV-EX-1-04, INV-EX-1-05); retry of
   `reserveLimit` itself is covered by its idempotency by `planId`.
@@ -389,18 +417,23 @@ set span status ERROR with the exception recorded, log ERROR and count `outcome=
       `LimitsLedger` (limit, reserved, reservations by planId).
    2. `telemetry.ts`: tracer, meter (counters, histogram), logger helpers.
    3. `activities.ts`: `reserveLimit`, `publishPlanCreated`, `publishPlanRejected` with spans,
-      metrics, logs; Kafka producer with `traceparent` header.
+      metrics, logs; Kafka producer with `traceparent` header, `allowAutoTopicCreation: false`
+      (topics are created by deployment), failed publishes counted in
+      `messaging_publish_failures_total` and rethrown for Temporal's retry.
    4. `workflows.ts`: `installmentPlanWorkflow` and the `status` query.
    5. `api.ts`: `POST /installment-plans`, `GET /installment-plans/{planId}` with idempotency
       and conflict handling, spans, metrics, logs.
-   6. `app.ts` `startApp(config)` and `main.ts` (SDK + OTLP, env config).
+   6. `app.ts` `startApp(config)` and `main.ts` (SDK with OTLP/HTTP exporters for traces,
+      metrics and logs to `OTEL_EXPORTER_OTLP_ENDPOINT`; console exporters when
+      `OTEL_EXPORTER=console`; env config).
 
 ## Rollout
 
 New service, no migration. Deploy with the Kafka topic `bnpl.installments.events`
-created in advance. Dashboards: `flow_step_total{flow="InstallmentPlanCheckout"}` by step
+created in advance (the service does not create topics). Telemetry goes over OTLP/HTTP to
+the OpenTelemetry Collector at `OTEL_EXPORTER_OTLP_ENDPOINT`. Dashboards: `flow_step_total{flow="InstallmentPlanCheckout"}` by step
 and outcome, rejection rate `installments_limit_reservations_total{outcome="rejected"}`.
-Alert on `outcome="error"`. Rollback: stop the service; running workflows resume when it
+Alert on `outcome="error"` and on `messaging_publish_failures_total` growing. Rollback: stop the service; running workflows resume when it
 is back.
 
 ## Alternatives considered
