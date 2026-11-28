@@ -25,11 +25,14 @@ tests:
   files: 'tests/<task-id>/*.scenario.test.ts, *.obs.test.ts, *.property.test.ts, *.model.test.ts'
   mutation:
     tool: StrykerJS 10 (@stryker-mutator/vitest-runner)
-    command: npm run mutation
-    config: stryker.config.mjs
+    command: npm run mutation            # both tiers, incremental
+    tiers:
+      unit: { command: npm run mutation:unit, config: stryker.unit.config.mjs, mutates: 'source/*/src/domain', tests: 'source/**/*.test.ts (vitest.unit.config.mts)' }
+      integration: { command: npm run mutation:integration, config: stryker.config.mjs, mutates: 'api, activities, telemetry, app', tests: 'tests/ with shared Temporal + Redpanda, MUTATION=1 budget' }
     threshold: 80
   commands:
     all: npm test
+    unit: npm run test:unit
     blackBox: npm run test:bb
     observability: npm run test:obs
     property: npm run test:property

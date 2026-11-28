@@ -16,7 +16,8 @@ Service code for the domains described in the event catalog (`events/`).
 
 ```
 source/<component>/src/
-  domain/        pure business logic, no I/O (checked by dependency-cruiser)
+  domain/        pure business logic, no I/O (checked by dependency-cruiser), with *.test.ts
+                 unit and property tests: the fast mutation tier
   workflows.ts   Temporal workflows: deterministic, imports only @temporalio/workflow and
                  activity types (checked by dependency-cruiser); not mutated by Stryker
   activities.ts  side effects: limits, publishing to Kafka, with spans / metrics / logs
@@ -30,9 +31,44 @@ source/<component>/src/
 
 ```bash
 npm run typecheck
-npm test -- source/<component>   # unit tests next to the code
-npm run mutation                 # StrykerJS
+npm run test:unit                # unit / property tests next to the code, no infrastructure
+npm run mutation:unit            # StrykerJS on domain/ with those tests (seconds)
+npm run mutation:integration     # StrykerJS on api / activities / telemetry with tests/ (minutes)
+npm run mutation                 # both
 npm run check
 ```
 
 Components are documented below as they are added.
+
+## installments (InstallmentsService, EX-1)
+
+Installment plan checkout: `POST /installment-plans` (`CreateInstallmentPlan@0.0.1`) starts
+Temporal workflow `installmentPlanWorkflow` (id `installment-plan-<planId>`), which reserves the
+customer's limit and publishes `InstallmentPlanCreated@0.0.1` or `InstallmentPlanRejected@0.0.1`
+to Kafka topic `bnpl.installments.events`; `GET /installment-plans/{planId}` reads the plan
+through the workflow query `status`. RFC: `rfcs/EX-1.md`, catalog: `events/domains/Installments/`.
+
+| File | What |
+|------|------|
+| `domain/validation.ts` | rules of `CreateInstallmentPlan`, request equality for idempotency |
+| `domain/schedule.ts` | `buildSchedule`: split with remainder first, due every 30 days |
+| `domain/ledger.ts` | `LimitsLedger`: `reserved + amount <= limit`, idempotent by `planId` (in memory) |
+| `activities.ts` | `reserveLimit`, `publishPlanCreated`, `publishPlanRejected` with spans, metrics, logs |
+| `workflows.ts` | orchestration and the `status` query |
+| `api.ts` | HTTP handlers, duplicate / conflict handling, SERVER spans |
+| `app.ts` | `startApp(config)` used by `main.ts` and the tests |
+| `main.ts` | OTel SDK with console exporters, configuration from the environment |
+
+Run locally (Temporal dev server and a Kafka broker running):
+
+```bash
+temporal server start-dev
+CUSTOMER_LIMITS='{"c-1":100000}' KAFKA_BROKERS=localhost:9092 npm start
+```
+
+Environment: `TEMPORAL_ADDRESS` (`localhost:7233`), `TEMPORAL_NAMESPACE` (`default`),
+`TEMPORAL_TASK_QUEUE` (`installments`), `KAFKA_BROKERS` (`localhost:9092`), `KAFKA_TOPIC`
+(`bnpl.installments.events`), `PORT` (`8080`), `CUSTOMER_LIMITS` (JSON object
+customer id → limit in minor units; customers not listed have limit 0).
+
+Limits and reservations live in process memory in this version (RFC EX-1, open questions).

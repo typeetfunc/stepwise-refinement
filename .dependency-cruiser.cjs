@@ -14,7 +14,7 @@ module.exports = {
         'Temporal workflow code runs in a deterministic sandbox: only @temporalio/workflow and ' +
         'type-only imports of activities. No Node built-ins, no I/O libraries, no telemetry SDK.',
       severity: 'error',
-      from: { path: '(^|/)workflows?(\\.ts|/)' },
+      from: { path: '^source/.+/workflows?(\\.ts|/)' },
       to: {
         dependencyTypesNot: ['type-only'],
         pathNot: ['^node_modules/@temporalio/(workflow|common)/', '(^|/)workflows?(\\.ts|/)', '/domain/'],
@@ -24,7 +24,7 @@ module.exports = {
       name: 'domain-is-pure',
       comment: 'Domain logic (source/*/src/domain) has no I/O: no Temporal, Kafka, HTTP or Node built-ins.',
       severity: 'error',
-      from: { path: '^source/[^/]+/src/domain/' },
+      from: { path: '^source/[^/]+/src/domain/', pathNot: '\\.test\\.ts$' },
       to: { pathNot: ['^source/[^/]+/src/domain/'], dependencyTypesNot: ['type-only'] },
     },
     {
