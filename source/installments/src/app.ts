@@ -30,7 +30,10 @@ export async function startApp(config: AppConfig): Promise<RunningApp> {
     brokers: config.kafka.brokers,
     logLevel: logLevel.NOTHING,
   });
-  const producer = kafka.producer({ createPartitioner: Partitioners.DefaultPartitioner, allowAutoTopicCreation: true });
+  const producer = kafka.producer({
+    createPartitioner: Partitioners.DefaultPartitioner,
+    allowAutoTopicCreation: false,
+  });
   await producer.connect();
 
   const workerConnection = await NativeConnection.connect({ address: config.temporal.address });

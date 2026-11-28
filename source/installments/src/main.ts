@@ -1,40 +1,14 @@
-// Process entry point: registers the OpenTelemetry SDK and starts InstallmentsService.
-// Run: npx tsx source/installments/src/main.ts (see source/README.md for the environment).
-// Exporters print to stdout; switching to OTLP needs the OTLP exporter packages (not installed yet).
-import { context, metrics, propagation, trace } from '@opentelemetry/api';
-import { logs } from '@opentelemetry/api-logs';
-import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
-import { W3CTraceContextPropagator } from '@opentelemetry/core';
-import { resourceFromAttributes } from '@opentelemetry/resources';
-import { ConsoleLogRecordExporter, LoggerProvider, BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
-import { ConsoleMetricExporter, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { BasicTracerProvider, BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace-base';
+// Process entry point: OpenTelemetry SDK (otel.ts) and InstallmentsService (app.ts).
+// Run: npm start (see source/README.md for the environment).
 import { startApp } from './app';
+import { startTelemetry } from './otel';
 import { SERVICE } from './telemetry';
 
-const resource = resourceFromAttributes({ 'service.name': SERVICE });
-context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
-propagation.setGlobalPropagator(new W3CTraceContextPropagator());
-const tracerProvider = new BasicTracerProvider({
-  resource,
-  spanProcessors: [new BatchSpanProcessor(new ConsoleSpanExporter())],
-});
-trace.setGlobalTracerProvider(tracerProvider);
-const meterProvider = new MeterProvider({
-  resource,
-  readers: [new PeriodicExportingMetricReader({ exporter: new ConsoleMetricExporter(), exportIntervalMillis: 60_000 })],
-});
-metrics.setGlobalMeterProvider(meterProvider);
-const loggerProvider = new LoggerProvider({
-  resource,
-  processors: [new BatchLogRecordProcessor({ exporter: new ConsoleLogRecordExporter() })],
-});
-logs.setGlobalLoggerProvider(loggerProvider);
-
-const env = process.env;
-const limits = JSON.parse(env['CUSTOMER_LIMITS'] ?? '{}') as Record<string, number>;
-
 async function main(): Promise<void> {
+  const telemetry = startTelemetry(SERVICE);
+  const env = process.env;
+  const limits = JSON.parse(env['CUSTOMER_LIMITS'] ?? '{}') as Record<string, number>;
+
   const app = await startApp({
     temporal: {
       address: env['TEMPORAL_ADDRESS'] ?? 'localhost:7233',
@@ -55,7 +29,7 @@ async function main(): Promise<void> {
     process.once(signal, () => {
       void app
         .stop()
-        .then(() => Promise.all([tracerProvider.shutdown(), meterProvider.shutdown(), loggerProvider.shutdown()]))
+        .then(() => telemetry.shutdown())
         .finally(() => process.exit(0));
     });
   }

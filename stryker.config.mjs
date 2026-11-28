@@ -19,6 +19,7 @@ export default {
     '!source/**/src/**/workflows.ts',
     '!source/**/src/**/*.test.ts',
     '!source/**/src/main.ts',
+    '!source/**/src/otel.ts',
   ],
   coverageAnalysis: 'perTest',
   // Static mutants (module-level constants) need a full reload of the test environment

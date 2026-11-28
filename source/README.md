@@ -57,7 +57,8 @@ through the workflow query `status`. RFC: `rfcs/EX-1.md`, catalog: `events/domai
 | `workflows.ts` | orchestration and the `status` query |
 | `api.ts` | HTTP handlers, duplicate / conflict handling, SERVER spans |
 | `app.ts` | `startApp(config)` used by `main.ts` and the tests |
-| `main.ts` | OTel SDK with console exporters, configuration from the environment |
+| `otel.ts` | OTel SDK: OTLP/HTTP exporters for traces, metrics, logs (console with `OTEL_EXPORTER=console`) |
+| `main.ts` | process entry point, configuration from the environment |
 
 Run locally (Temporal dev server and a Kafka broker running):
 
@@ -69,6 +70,8 @@ CUSTOMER_LIMITS='{"c-1":100000}' KAFKA_BROKERS=localhost:9092 npm start
 Environment: `TEMPORAL_ADDRESS` (`localhost:7233`), `TEMPORAL_NAMESPACE` (`default`),
 `TEMPORAL_TASK_QUEUE` (`installments`), `KAFKA_BROKERS` (`localhost:9092`), `KAFKA_TOPIC`
 (`bnpl.installments.events`), `PORT` (`8080`), `CUSTOMER_LIMITS` (JSON object
-customer id → limit in minor units; customers not listed have limit 0).
+customer id → limit in minor units; customers not listed have limit 0),
+`OTEL_EXPORTER_OTLP_ENDPOINT` (`http://localhost:4318`), `OTEL_EXPORTER=console` to print
+telemetry instead. The Kafka topic must exist: the service does not create topics.
 
 Limits and reservations live in process memory in this version (RFC EX-1, open questions).

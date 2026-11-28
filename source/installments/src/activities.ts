@@ -9,6 +9,7 @@ import {
   contextFrom,
   countFlowStep,
   countPublished,
+  countPublishFailure,
   countReservation,
   currentCarrier,
   log,
@@ -39,7 +40,11 @@ async function inSpan<T>(
     } catch (err) {
       span.recordException(err as Error);
       span.setStatus({ code: SpanStatusCode.ERROR, message: (err as Error).message });
-      log(SeverityNumber.ERROR, 'activity.failed', { 'plan.id': attributes['plan.id'] ?? '', activity: name });
+      log(SeverityNumber.ERROR, 'activity.failed', {
+        'plan.id': attributes['plan.id'] ?? '',
+        activity: name,
+        'error.type': (err as Error).name,
+      });
       throw err;
     } finally {
       span.end();
@@ -65,10 +70,15 @@ export function createActivities(deps: ActivityDeps) {
       'messaging.message.version': MESSAGE_VERSION,
     };
     await inSpan(`${SERVICE} publish ${name}`, SpanKind.PRODUCER, carrier, attributes, async () => {
-      await deps.producer.send({
-        topic: deps.topic,
-        messages: [{ key: request.planId, value: JSON.stringify(payload), headers: currentCarrier() }],
-      });
+      try {
+        await deps.producer.send({
+          topic: deps.topic,
+          messages: [{ key: request.planId, value: JSON.stringify(payload), headers: currentCarrier() }],
+        });
+      } catch (err) {
+        countPublishFailure(name); // the activity fails and Temporal retries it (UC-EX-1-03.1)
+        throw err;
+      }
       countPublished(name);
       published();
     });

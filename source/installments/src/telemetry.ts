@@ -19,6 +19,7 @@ const HELP = {
   processed: { description: 'Commands and queries handled' },
   duration: { unit: 's', description: 'Handling time' },
   published: { description: 'Events published' },
+  publishFailures: { description: 'Failed publish attempts (retried by Temporal)' },
   reservations: { description: 'Limit reservations' },
   flowSteps: { description: 'Steps of catalog flows' },
 };
@@ -30,6 +31,7 @@ function createInstruments() {
     processed: m.createCounter('messaging_messages_processed_total', HELP.processed),
     duration: m.createHistogram('messaging_process_duration_seconds', HELP.duration),
     published: m.createCounter('messaging_messages_published_total', HELP.published),
+    publishFailures: m.createCounter('messaging_publish_failures_total', HELP.publishFailures),
     reservations: m.createCounter('installments_limit_reservations_total', HELP.reservations),
     flowSteps: m.createCounter('flow_step_total', HELP.flowSteps),
   };
@@ -47,6 +49,10 @@ export function countProcessed(message: string, outcome: Outcome, seconds: numbe
 
 export function countPublished(message: string): void {
   metricsOf().published.add(1, { service: SERVICE, message, version: MESSAGE_VERSION });
+}
+
+export function countPublishFailure(message: string): void {
+  metricsOf().publishFailures.add(1, { service: SERVICE, message, version: MESSAGE_VERSION });
 }
 
 export function countReservation(outcome: 'reserved' | 'rejected'): void {
