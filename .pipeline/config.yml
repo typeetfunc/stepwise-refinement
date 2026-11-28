@@ -1,0 +1,7 @@
+# Pipeline configuration. /pipeline-init adds the stack sections; keep the review block.
+review:
+  provider: forgejo
+  url: http://localhost:3000
+  repo: andrii/code-quality-playground
+  tokenEnv: FORGEJO_TOKEN    # optional: without it the adapter reads ~/.config/forgejo-local/credentials
+  command: node scripts/forgejo/forgejo.mjs review-comments

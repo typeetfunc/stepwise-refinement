@@ -2,7 +2,7 @@
 name: rules-from-review
 description: Step 5 (post-review) of the delivery pipeline. Collects all review comments for a task, distils them into repository rules, and for each rule either automates it with a checking tool (linter, Semgrep, CodeQL, dependency-cruiser, code-maat, Glean, fitness functions, ...) or records it as an agent rule. Works on branch check/<task-id> created from feature/<task-id>. Use when the user runs /rules-from-review <task-id> or asks to turn review feedback into rules or checks.
 argument-hint: <task-id> [PR number(s) or path to exported review comments]
-allowed-tools: Read, Write, Edit, Glob, Grep, Skill, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh api:*), Bash(tea:*), Bash(glab:*), Bash(curl:*), Bash(npm:*), Bash(npx:*)
+allowed-tools: Read, Write, Edit, Glob, Grep, Skill, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh api:*), Bash(tea:*), Bash(glab:*), Bash(curl:*), Bash(node scripts/forgejo/forgejo.mjs:*), Bash(npm:*), Bash(npx:*)
 disable-model-invocation: true
 ---
 
@@ -193,3 +193,16 @@ Tell the user:
 - which rules are now automated (tool, command) and proven to catch the original problem;
 - which rules became agent rules and where they are;
 - any new dependencies, CI changes, baselines or open decisions.
+
+## Reply on the review (if the adapter supports it)
+
+After the commit, offer to answer each source comment with the rule it became, so the
+reviewer sees the outcome where they left the remark. Show the replies first and post only
+on the user's yes. For the Forgejo adapter (`scripts/forgejo/forgejo.mjs`, see
+`docs/forgejo.md`), with the `pr` and `id` from `.pipeline/review/<task-id>.json`:
+
+`node scripts/forgejo/forgejo.mjs reply <pr> <id> "Rule R-...: <statement>. Enforced by <tool/where>."`
+
+Inline comments get the reply in their own thread; review summaries and conversation
+comments get a quoting comment on the merge request. Replies are posted as the bot user.
+Not-generalised remarks get a short note saying why no rule was made.

@@ -33,3 +33,5 @@ docs/      реестр правил из ревью, конвенции observa
 Как запускать каталог — см. [`events/README.md`](events/README.md).
 
 Теоретическая база (пошаговое уточнение, Event-B, contract-based design, SDD): [`docs/refinement-background.md`](docs/refinement-background.md).
+
+Ревью веток — в локальном Forgejo (MR открываются автоматически при push, `/rules-from-review` забирает из них комментарии и отвечает): [`docs/forgejo.md`](docs/forgejo.md).
