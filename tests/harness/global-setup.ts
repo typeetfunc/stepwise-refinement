@@ -1,5 +1,6 @@
 import type { TestProject } from 'vitest/node';
 import { sharedInfraFromEnv, startInfra, type Infra } from './infra';
+import { bundleWorkflows } from './workflows';
 import './env';
 
 // Starts the infrastructure once per test run, unless tests/harness/with-infra.ts already
@@ -11,7 +12,11 @@ import './env';
 let infra: Infra | undefined;
 
 export async function setup(project: TestProject): Promise<void> {
-  const shared = sharedInfraFromEnv() ?? (infra = await startInfra());
+  const [shared, bundles] = await Promise.all([
+    sharedInfraFromEnv() ?? startInfra().then((started) => (infra = started)),
+    bundleWorkflows(),
+  ]);
+  project.provide('workflowBundles', bundles);
   project.provide('temporalAddress', shared.temporalAddress);
   project.provide('temporalNamespace', shared.temporalNamespace);
   project.provide('kafkaBrokers', shared.kafkaBrokers);

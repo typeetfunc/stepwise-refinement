@@ -4,6 +4,8 @@ declare module 'vitest' {
     temporalAddress: string;
     temporalNamespace: string;
     kafkaBrokers: string[];
+    /** Workflow module (repo-relative) -> prebuilt bundle file, see tests/harness/workflows.ts. */
+    workflowBundles: Record<string, string>;
   }
 }
 

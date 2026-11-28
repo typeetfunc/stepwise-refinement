@@ -1,6 +1,7 @@
 // Reads what the system publishes on a catalog channel (Kafka topic).
 import { Kafka, logLevel, type Consumer, type IHeaders } from 'kafkajs';
 import { inject } from 'vitest';
+import { quietMs } from './budget';
 import './env';
 
 export interface ReceivedMessage {
@@ -71,8 +72,8 @@ export class TopicRecorder {
   }
 
   /** Messages with this key after waiting `quietMs` (to assert that nothing more arrives). */
-  async settled(key: string, quietMs = 1_000): Promise<ReceivedMessage[]> {
-    await new Promise((r) => setTimeout(r, quietMs));
+  async settled(key: string, waitMs = 1_000): Promise<ReceivedMessage[]> {
+    await new Promise((r) => setTimeout(r, quietMs(waitMs)));
     return this.messages.filter((m) => m.key === key);
   }
 

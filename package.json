@@ -12,7 +12,7 @@
     "test:obs": "vitest run -t \"\\[obs\\]\"",
     "test:property": "vitest run property",
     "test:model": "vitest run model",
-    "mutation": "tsx tests/harness/with-infra.ts -- stryker run",
+    "mutation": "MUTATION=1 tsx tests/harness/with-infra.ts -- stryker run",
     "traceability": "node scripts/traceability.mjs",
     "typecheck": "tsc -p .",
     "lint": "eslint .",

@@ -3,6 +3,7 @@
 // Replay a failure with FC_SEED=<seed>.
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { quietMs, runs } from '../harness/budget';
 import { InstallmentsSystem, planBody, withSchema, type CreateInstallmentPlanBody } from './system';
 
 if (process.env.FC_SEED) fc.configureGlobal({ seed: Number(process.env.FC_SEED) });
@@ -118,7 +119,7 @@ describe('EX-1 plan lifecycle and limits (model-based)', () => {
           const event = withSchema(events[0]!);
           expect(event.name).toBe(plan.status === 'ACTIVE' ? 'InstallmentPlanCreated' : 'InstallmentPlanRejected');
         }
-        await new Promise((r) => setTimeout(r, 300)); // late duplicates would arrive now
+        await new Promise((r) => setTimeout(r, quietMs(300))); // late duplicates would arrive now
         for (const plan of model.plans)
           expect(system.events.messages.filter((m) => m.key === plan.body.planId)).toHaveLength(1);
 
@@ -132,7 +133,7 @@ describe('EX-1 plan lifecycle and limits (model-based)', () => {
           expect(total).toBeLessThanOrEqual(limitOf(customerId));
         }
       }),
-      { numRuns: 6 },
+      { numRuns: runs(6) },
     );
   });
 });

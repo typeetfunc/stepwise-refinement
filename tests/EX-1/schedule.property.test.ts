@@ -2,6 +2,7 @@
 // the published event (black-box). Replay a failure with FC_SEED=<seed>.
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { runs } from '../harness/budget';
 import { InstallmentsSystem, NOW, planBody } from './system';
 
 if (process.env.FC_SEED) fc.configureGlobal({ seed: Number(process.env.FC_SEED) });
@@ -49,7 +50,7 @@ describe('EX-1 schedule invariants', () => {
           expect(inst.dueDate).toBe(new Date(NOW.getTime() + (k + 1) * 30 * DAY_MS).toISOString().slice(0, 10));
         });
       }),
-      { numRuns: 25 },
+      { numRuns: runs(25) },
     );
   });
 
@@ -60,7 +61,7 @@ describe('EX-1 schedule invariants', () => {
         const installments = await scheduleFor(per * count, count);
         expect(installments.map((i) => i.amountMinor)).toEqual(Array(count).fill(per));
       }),
-      { numRuns: 10 },
+      { numRuns: runs(10) },
     );
   });
 
@@ -83,7 +84,7 @@ describe('EX-1 schedule invariants', () => {
           expect((await system.getPlan(body.planId)).status).toBe(404);
         },
       ),
-      { numRuns: 30 },
+      { numRuns: runs(30) },
     );
   });
 });

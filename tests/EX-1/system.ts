@@ -9,6 +9,7 @@
 //     http: { port: number };                          // 0 = any free port
 //     limitOf: (customerId: string) => number | undefined;  // undefined = no limit = 0
 //     clock: () => Date;
+//     workflowBundlePath?: string;   // prebuilt bundle of workflows.ts; without it the worker bundles
 //   }
 //   export interface RunningApp { baseUrl: string; stop(): Promise<void> }
 //   export function startApp(config: AppConfig): Promise<RunningApp>
@@ -32,6 +33,7 @@ interface AppConfig {
   http: { port: number };
   limitOf: (customerId: string) => number | undefined;
   clock: () => Date;
+  workflowBundlePath?: string;
 }
 interface RunningApp {
   baseUrl: string;
@@ -86,6 +88,7 @@ export class InstallmentsSystem {
       http: { port: 0 },
       limitOf: this.limits,
       clock: () => new Date(NOW),
+      workflowBundlePath: inject('workflowBundles')['source/installments/src/workflows.ts'],
     });
   }
 
