@@ -86,6 +86,8 @@ async function expectCreatedTelemetry(planId: string, count: number, before: Met
   const root = serverSpan(planId);
   expect(root.kind).toBe(SpanKind.SERVER);
   expect(root.attributes['http.response.status_code']).toBe(202);
+  expect(root.attributes['http.request.method']).toBe('POST');
+  expect(root.attributes['url.path']).toBe('/installment-plans');
   expect(root.status.code).not.toBe(SpanStatusCode.ERROR);
 
   const reserve = oneSpan(RESERVE, { 'plan.id': planId });

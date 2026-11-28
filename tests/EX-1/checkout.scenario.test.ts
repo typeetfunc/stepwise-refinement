@@ -156,6 +156,35 @@ describe('UC-EX-1-01: Create an installment plan', () => {
     },
   );
 
+  it.each([
+    { name: 'body is not JSON', raw: '{"planId":' },
+    { name: 'body is a JSON array', raw: '[]' },
+    { name: 'body is JSON null', raw: 'null' },
+  ])('[UC-EX-1-01.6][bb] invalid request is refused: $name', async ({ raw }) => {
+    const res = await system.postRaw(raw);
+    expect(res.status).toBe(400);
+    expect(res.body['error']).toBe('VALIDATION_FAILED');
+  });
+
+  it.each([
+    { field: 'orderId', body: { orderId: '' } },
+    { field: 'orderId', body: { orderId: 'o'.repeat(65) } },
+    { field: 'customerId', body: { customerId: 'c'.repeat(65) } },
+    { field: 'amountMinor', body: { amountMinor: 1500.5 } },
+    { field: 'promoCode', body: { promoCode: 'X' } },
+  ])('[UC-EX-1-01.6][bb] invalid request is refused: $field in $body', async ({ field, body: overrides }) => {
+    const body = { ...planBody({ customerId: 'c-1' }), ...overrides };
+    const res = await system.createPlan(body);
+    expect(res.status).toBe(400);
+    expect(res.body['details']).toEqual([expect.objectContaining({ field })]);
+    expect((await system.getPlan(body.planId)).status).toBe(404);
+  });
+
+  it('[UC-EX-1-01.6][bb] ids of exactly 64 characters are accepted', async () => {
+    const res = await system.createPlan(planBody({ customerId: 'c'.repeat(64), orderId: 'o'.repeat(64) }));
+    expect(res.status).toBe(202);
+  });
+
   it('[UC-EX-1-01.6][bb] boundary values are accepted: amountMinor 1000 and 10000000', async () => {
     // Complements the outline: both bounds of the amount range are valid.
     for (const amountMinor of [1000, 10000000]) {

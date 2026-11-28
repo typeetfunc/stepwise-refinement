@@ -104,12 +104,22 @@ export class InstallmentsSystem {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    return readJson(res);
   }
 
   async getPlan(planId: string): Promise<HttpResult> {
     const res = await fetch(`${this.baseUrl}/installment-plans/${encodeURIComponent(planId)}`);
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    return readJson(res);
+  }
+
+  /** POST with a raw body, for malformed requests. */
+  async postRaw(body: string): Promise<HttpResult> {
+    const res = await fetch(`${this.baseUrl}/installment-plans`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    return readJson(res);
   }
 
   /** Polls GET until the plan reaches `status` (the checkout polls the same way). */
@@ -135,6 +145,13 @@ export function withSchema(message: ReceivedMessage): ReceivedMessage & { name: 
   const name = 'reason' in value ? 'InstallmentPlanRejected' : 'InstallmentPlanCreated';
   assertMatchesSchema(name, MESSAGE_VERSION, value);
   return { ...message, name };
+}
+
+/** Every API response is JSON with content-type application/json. */
+async function readJson(res: Response): Promise<HttpResult> {
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.startsWith('application/json')) throw new Error(`response ${res.status} has content-type "${type}"`);
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
 export function planBody(overrides: Partial<CreateInstallmentPlanBody> = {}): CreateInstallmentPlanBody {
