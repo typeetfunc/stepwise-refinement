@@ -35,6 +35,17 @@ export async function setup(project: TestProject): Promise<void> {
     }),
     new RedpandaContainer(REDPANDA_IMAGE).start(),
   ]);
+  // Redpanda refuses writes when the disk has less than storage_min_free_bytes free
+  // (default 5 GiB), which a busy Docker VM often has. Tests write a few KB.
+  const relaxed = await redpanda.exec([
+    'rpk',
+    'cluster',
+    'config',
+    'set',
+    'storage_min_free_bytes',
+    String(256 * 1024 * 1024),
+  ]);
+  if (relaxed.exitCode !== 0) throw new Error(`rpk cluster config set failed: ${relaxed.output}`);
   project.provide('temporalAddress', temporal.address);
   project.provide('temporalNamespace', temporal.namespace ?? 'default');
   project.provide('kafkaBrokers', [redpanda.getBootstrapServers()]);
