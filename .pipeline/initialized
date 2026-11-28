@@ -1,0 +1,5 @@
+initialized: 2026-11-28
+by: Andrey
+stack: Node 24 + TypeScript 5.9, Temporal TS SDK 1.27, Kafka (kafkajs; Redpanda in tests), Vitest 5, fast-check 4, StrykerJS 10, OpenTelemetry API 1.9
+note: Created by /pipeline-init. While this file exists, /pipeline-init refuses to run.
+      Change the stack by editing .pipeline/config.yml, or run /pipeline-init --force.

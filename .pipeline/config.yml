@@ -1,7 +1,53 @@
-# Pipeline configuration. /pipeline-init adds the stack sections; keep the review block.
+# Pipeline configuration, written by /pipeline-init. Other skills read the stack from here.
+version: 1
+runtime:
+  node: '24'                 # .nvmrc; vitest 5, Stryker 10, testcontainers 12 need Node >= 22
+  packageManager: npm        # one root package.json for source/ and tests/; events/ has its own
+components:
+  - name: installments       # first component; /feature-from-tests creates it
+    path: source/installments
+    language: TypeScript 5.9 (Node 24)
+    framework: Temporal TypeScript SDK 1.27 (workflows + activities), node:http API, kafkajs 2.2
+    build: npm run typecheck  # run with tsx, no emit
+    unitTest: npm test -- source/installments
+infrastructure:
+  temporal: Temporal dev server via the `temporal` CLI (TestWorkflowEnvironment.createLocal)
+  broker: Kafka protocol, Redpanda v24.2 in Docker via Testcontainers (@testcontainers/redpanda)
+  startedBy: tests/harness/global-setup.ts (once per run); workers and the app start inside each test file
+tests:
+  path: tests
+  runner: vitest 5
+  gherkin: none              # scenarios are copied as comments; ids are in test names
+  property: fast-check 4
+  model: fast-check 4 (fc.commands / fc.asyncModelRun)
+  schemaValidation: ajv 8 (draft 2020-12) + ajv-formats, schemas loaded from events/
+  naming: '[UC-<task>-NN.M][bb]  [UC-<task>-NN.M][obs]  [INV-<task>-NN]'
+  files: 'tests/<task-id>/*.scenario.test.ts, *.obs.test.ts, *.property.test.ts, *.model.test.ts'
+  mutation:
+    tool: StrykerJS 10 (@stryker-mutator/vitest-runner)
+    command: npm run mutation
+    config: stryker.config.mjs
+    threshold: 80
+  commands:
+    all: npm test
+    blackBox: npm run test:bb
+    observability: npm run test:obs
+    property: npm run test:property
+    model: npm run test:model
+    traceability: npm run traceability
+observability:
+  sdk: opentelemetry          # source/ uses only @opentelemetry/api and @opentelemetry/api-logs
+  capture: in-memory          # tests/harness/telemetry.ts registers SDK providers with in-memory exporters
+  propagation: W3C traceparent (HTTP header, workflow argument, Kafka message header)
+  backends: { metrics: Prometheus via OTLP, traces: Tempo/Jaeger via OTLP, logs: Loki via OTLP }
+checks:
+  aggregate: npm run check
+  tools: [tsc, eslint 10 + typescript-eslint, prettier 3, dependency-cruiser 18, eventcatalog-linter, eventcatalog fitness, scripts/traceability.mjs]
+# Review host (written before /pipeline-init, kept as is)
 review:
   provider: forgejo
   url: http://localhost:3000
   repo: andrii/code-quality-playground
   tokenEnv: FORGEJO_TOKEN    # optional: without it the adapter reads ~/.config/forgejo-local/credentials
   command: node scripts/forgejo/forgejo.mjs review-comments
+ci: none

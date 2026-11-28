@@ -1,0 +1,11 @@
+node_modules
+events
+reports
+.stryker-tmp
+package-lock.json
+rfcs
+docs
+*.md
+scripts/forgejo
+.claude
+.pipeline
