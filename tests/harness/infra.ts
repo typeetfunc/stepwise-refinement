@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
-import { RedpandaContainer } from '@testcontainers/redpanda';
+import { RedpandaContainer, type StartedRedpandaContainer } from '@testcontainers/redpanda';
 
 // Test infrastructure: a Temporal dev server (the `temporal` CLI on PATH, or TEMPORAL_CLI;
 // otherwise the SDK downloads one) and a Kafka-compatible broker (Redpanda in Docker).
@@ -23,17 +23,9 @@ function temporalCli(): string | undefined {
   }
 }
 
-export async function startInfra(): Promise<Infra> {
-  const cli = temporalCli();
-  const [temporal, redpanda] = await Promise.all([
-    TestWorkflowEnvironment.createLocal({
-      server: {
-        executable: cli ? { type: 'existing-path', path: cli } : { type: 'cached-download' },
-        extraArgs: ['--log-level', 'error'],
-      },
-    }),
-    new RedpandaContainer(REDPANDA_IMAGE).start(),
-  ]);
+/** A Kafka-compatible broker; also used alone by tests that need their own (outage tests). */
+export async function startRedpanda(): Promise<StartedRedpandaContainer> {
+  const redpanda = await new RedpandaContainer(REDPANDA_IMAGE).start();
   // Redpanda refuses writes when the disk has less than storage_min_free_bytes free
   // (default 5 GiB), which a busy Docker VM often has. Tests write a few KB.
   const relaxed = await redpanda.exec([
@@ -45,6 +37,20 @@ export async function startInfra(): Promise<Infra> {
     String(256 * 1024 * 1024),
   ]);
   if (relaxed.exitCode !== 0) throw new Error(`rpk cluster config set failed: ${relaxed.output}`);
+  return redpanda;
+}
+
+export async function startInfra(): Promise<Infra> {
+  const cli = temporalCli();
+  const [temporal, redpanda] = await Promise.all([
+    TestWorkflowEnvironment.createLocal({
+      server: {
+        executable: cli ? { type: 'existing-path', path: cli } : { type: 'cached-download' },
+        extraArgs: ['--log-level', 'error'],
+      },
+    }),
+    startRedpanda(),
+  ]);
   return {
     temporalAddress: temporal.address,
     temporalNamespace: temporal.namespace ?? 'default',
