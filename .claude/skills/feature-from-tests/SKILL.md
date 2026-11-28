@@ -1,6 +1,6 @@
 ---
 name: feature-from-tests
-description: Step 4 of the delivery pipeline. Creates branch feature/<task-id> from test/<task-id> and implements the code changes in source/ until the RFC is satisfied and the integration tests pass. Use when the user runs /feature-from-tests <task-id> or asks to implement a pipeline task.
+description: Step 4 of the delivery pipeline. Creates branch feature/<task-id> from test/<task-id> and implements the code changes in source/, with mandatory logs, traces and metrics, until the RFC is satisfied, black-box and observability tests pass and mutation testing shows the tests catch bugs. Use when the user runs /feature-from-tests <task-id> or asks to implement a pipeline task.
 argument-hint: <task-id>
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(npm:*), Bash(npx:*)
 disable-model-invocation: true
@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 You are running step 4 of the pipeline **rfc → event → test → feature → check**.
 Your job is to change the code in `source/` so that it does what the RFC describes,
-matches the contracts in the event catalog, and makes the integration tests pass.
+matches the contracts in the event catalog, is fully observable, and makes the tests pass.
 
 ## Input
 
@@ -23,9 +23,11 @@ If it is missing, ask for it and stop.
 2. Check that branch `test/<task-id>` exists. If not, tell the user to run
    `/tests-from-events <task-id>` first and stop.
 3. Read, on `test/<task-id>`:
-   - the RFC `rfcs/<task-id>.md`, especially *Implementation plan*;
-   - the catalog changes: `git diff rfc/<task-id>...event/<task-id> -- events/`;
-   - the new tests: `git diff event/<task-id>...test/<task-id> -- tests/`.
+   - the RFC `rfcs/<task-id>.md`, especially *Use cases*, *Observability* and
+     *Implementation plan*;
+   - the catalog changes and the ADR: `git diff rfc/<task-id>...event/<task-id> -- events/`;
+   - the new tests: `git diff event/<task-id>...test/<task-id> -- tests/`;
+   - `docs/observability-conventions.md`, `.pipeline/config.yml` and `.claude/rules/`.
 
 ## Step 2. Create the branch
 
@@ -37,8 +39,9 @@ If it is missing, ask for it and stop.
 
 Read `source/README.md` and the code of the affected services to learn the stack and
 conventions. Write a short plan (files to change, in order) based on the RFC
-*Implementation plan*, and show it to the user. Wait for confirmation if the plan
-differs from the RFC or touches services the RFC does not mention.
+*Implementation plan*, including the instrumentation for every scenario, and show it to
+the user. Wait for confirmation if the plan differs from the RFC or touches services the
+RFC does not mention.
 
 ## Step 4. Implement
 
@@ -49,26 +52,59 @@ differs from the RFC or touches services the RFC does not mention.
 - Handle the failure and edge cases listed in the RFC (validation, retries,
   idempotency, ordering).
 - Add or update unit tests next to the code where the project has them.
-- **Do not edit the integration tests in `tests/` to make them pass.** If a test looks
-  wrong, stop and explain why to the user; a fix belongs on `test/<task-id>`.
-- If you find that the RFC or the catalog is wrong or incomplete, stop and tell the user
-  rather than silently diverging from it.
+
+### Observability is mandatory
+
+Every feature or change in logic ships with logs, traces and metrics, following
+`docs/observability-conventions.md`:
+
+- **Traces:** a span for every handled command / query / event and every published
+  message, with the names, kinds and attributes from the conventions; trace context
+  propagated through message headers so a whole catalog flow is one trace; error status
+  and recorded exception on failures.
+- **Metrics:** the published / processed counters and duration histograms per message
+  with `service`, `message`, `version`, `outcome` labels; flow step metrics with the
+  catalog `flow` and `step` ids; domain counters for business decisions named in the RFC.
+  If the RFC changes a catalog flow, the metrics and spans must change with it (new steps
+  emitted, removed steps no longer emitted), so the change is visible on dashboards.
+- **Logs:** structured, with `trace_id`, `span_id`, `service` and business keys, at the
+  levels from the RFC; no personal data or secrets; no high-cardinality metric labels.
+
+A logic change without matching telemetry is incomplete, even if the black-box tests pass.
+
+### Do not edit the tests
+
+**Do not edit the integration tests in `tests/` to make them pass.** If a test looks
+wrong, stop and explain why to the user; a fix belongs on `test/<task-id>` and is then
+merged forward. If you find that the RFC or the catalog is wrong or incomplete, stop and
+tell the user rather than silently diverging from it.
 
 ## Step 5. Verify
 
-Run the build, linters, unit tests and the integration tests (commands from
-`source/README.md` and `tests/README.md`). Iterate until everything passes. Also run
-`npm run lint` and `npm run fitness` in `events/` to make sure the catalog still holds.
+1. Run the build, linters, unit tests and all tests in `tests/` (commands from
+   `source/README.md`, `tests/README.md` or `.pipeline/config.yml`). Both the black-box
+   (`[bb]`) and the observability (`[obs]`) test of every scenario must pass, as well as
+   property-based and model-based tests.
+2. Run **mutation testing** on the changed code with the tool from `.pipeline/config.yml`
+   (incremental / scoped to changed files). Compare the score with the threshold there.
+   For every surviving mutant in changed code, decide with the user:
+   - add or strengthen a test on `test/<task-id>` and merge it forward (preferred);
+   - or accept it with a reason (equivalent mutant, logging-only line) recorded in the
+     commit body.
+3. Run `npm run lint` and `npm run fitness` in `events/` to make sure the catalog still
+   holds.
 
 ## Step 6. Commit
 
 1. `git add source/`
-2. Commit with the message `feat(<task-id>): <short summary>`.
+2. Commit with the message `feat(<task-id>): <short summary>`; in the body, the mutation
+   score and any accepted surviving mutants.
 3. Do not push or open a pull request unless the user asks.
 
 ## Finish
 
-Tell the user the branch (`feature/<task-id>`), a summary of the code changes per
-service, the test results, anything that deviates from the RFC, and that the branch chain
-is ready for review: `rfc/<task-id>` → `event/<task-id>` → `test/<task-id>` →
-`feature/<task-id>`. After the review, the next step is `/rules-from-review <task-id>`.
+Tell the user the branch (`feature/<task-id>`), a summary of the code and instrumentation
+changes per service, the test and mutation results, anything that deviates from the RFC,
+and that the branch chain is ready for review: `rfc/<task-id>` → `event/<task-id>` →
+`test/<task-id>` → `feature/<task-id>`. After the review, the next step is
+`/rules-from-review <task-id>`.

@@ -2,7 +2,7 @@
 name: rules-from-review
 description: Step 5 (post-review) of the delivery pipeline. Collects all review comments for a task, distils them into repository rules, and for each rule either automates it with a checking tool (linter, Semgrep, CodeQL, dependency-cruiser, code-maat, Glean, fitness functions, ...) or records it as an agent rule. Works on branch check/<task-id> created from feature/<task-id>. Use when the user runs /rules-from-review <task-id> or asks to turn review feedback into rules or checks.
 argument-hint: <task-id> [PR number(s) or path to exported review comments]
-allowed-tools: Read, Write, Edit, Glob, Grep, Skill, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh api:*), Bash(npm:*), Bash(npx:*)
+allowed-tools: Read, Write, Edit, Glob, Grep, Skill, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(git remote:*), Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh api:*), Bash(tea:*), Bash(glab:*), Bash(curl:*), Bash(npm:*), Bash(npx:*)
 disable-model-invocation: true
 ---
 
@@ -28,20 +28,58 @@ Arguments: `$ARGUMENTS`
 Collect comments from **all** branches of the task: `rfc/<task-id>`, `event/<task-id>`,
 `test/<task-id>`, `feature/<task-id>`.
 
-1. If the repository has a GitHub remote and `gh` is available, find the PRs:
-   `gh pr list --state all --search "<task-id>" --json number,title,headRefName,url`
-   and keep those whose head branch is one of the four above (or that the user named).
-2. For each PR, fetch every kind of feedback:
-   - inline review comments: `gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate`
-   - review summaries: `gh api repos/{owner}/{repo}/pulls/<n>/reviews --paginate`
-   - conversation comments: `gh api repos/{owner}/{repo}/issues/<n>/comments --paginate`
-   Keep author, file, line, diff hunk, body, and whether the thread was resolved.
-3. If there is no remote or no PR, ask the user to paste the comments or give a file
-   (any tool's export is fine). Do not invent review feedback.
-4. Drop noise: bot status messages, "LGTM", thanks, questions that were only answered and
-   led to no change. Keep remarks that asked for a change or stated a preference.
+The source of review comments is **pluggable**. Read `review.provider` from
+`.pipeline/config.yml` (written by `/pipeline-init`); if it is missing, detect it from
+`git remote -v` or ask the user. Every provider must produce the same normalised list,
+saved to `.pipeline/review/<task-id>.json` (git-ignored):
 
-Show the user how many comments you collected per branch before moving on.
+```json
+[
+  {
+    "provider": "github | forgejo | gitlab | file",
+    "pr": 12, "branch": "feature/BNPL-123", "url": "...",
+    "id": "comment id", "thread": "thread / review id",
+    "author": "login", "created": "ISO date",
+    "kind": "inline | review | conversation",
+    "file": "source/limits/reserve.ts", "line": 42, "diffHunk": "...",
+    "body": "...", "resolved": false
+  }
+]
+```
+
+Providers:
+
+- **Custom adapter (preferred when present).** If `.pipeline/config.yml` sets
+  `review.command` (for example a script added by the Forgejo integration), run it as
+  `<command> <task-id>` and read the normalised JSON it prints or writes. Do not
+  re-implement what the adapter already does.
+- **github** — find the PRs:
+  `gh pr list --state all --search "<task-id>" --json number,title,headRefName,url`,
+  keep those whose head branch is one of the four above (or that the user named), then
+  fetch for each PR:
+  inline comments `gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate`,
+  review summaries `gh api repos/{owner}/{repo}/pulls/<n>/reviews --paginate`,
+  conversation comments `gh api repos/{owner}/{repo}/issues/<n>/comments --paginate`.
+- **forgejo** (also Gitea) — base URL and repository from `review.url` / `review.repo`,
+  token from the environment variable named in `review.tokenEnv`. Use the `tea` CLI if
+  installed, otherwise the REST API (`/api/v1`):
+  list PRs `GET /repos/{owner}/{repo}/pulls?state=all`, reviews
+  `GET /repos/{owner}/{repo}/pulls/{index}/reviews`, inline comments of a review
+  `GET /repos/{owner}/{repo}/pulls/{index}/reviews/{id}/comments`, conversation comments
+  `GET /repos/{owner}/{repo}/issues/{index}/comments`.
+- **gitlab** — `glab` CLI or the merge request discussions API.
+- **file** — the path given in the arguments or in `review.file`: any export (JSON,
+  Markdown, pasted text); normalise it yourself.
+
+If no source is available, ask the user to paste the comments. Do not invent review
+feedback.
+
+Drop noise: bot status messages, "LGTM", thanks, questions that were only answered and led
+to no change. Keep remarks that asked for a change or stated a preference.
+
+Show the user how many comments you collected per branch before moving on. Keep the
+comment ids: the registry links every rule to the comments it came from, and an adapter
+that supports it can later reply to or resolve those comments.
 
 ## Step 2. Distil the rules
 

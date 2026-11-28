@@ -1,6 +1,6 @@
 ---
 name: events-from-rfc
-description: Step 2 of the delivery pipeline. Reads the RFC added on branch rfc/<task-id>, creates branch event/<task-id> from it and updates the EventCatalog in events/ (domains, services, events, commands, queries, channels, schemas). Use when the user runs /events-from-rfc <task-id> or asks to apply an RFC to the event catalog.
+description: Step 2 of the delivery pipeline. Reads the RFC added on branch rfc/<task-id>, creates branch event/<task-id> from it, records the RFC as an ADR in the EventCatalog and updates the catalog in events/ (domains, services, events, commands, queries, channels, flows, schemas). Use when the user runs /events-from-rfc <task-id> or asks to apply an RFC to the event catalog.
 argument-hint: <task-id>
 allowed-tools: Read, Write, Edit, Glob, Grep, Skill, Bash(git status:*), Bash(git branch:*), Bash(git checkout:*), Bash(git switch:*), Bash(git add:*), Bash(git commit:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*), Bash(git merge:*), Bash(git rev-parse:*), Bash(npm install:*), Bash(npm ci:*), Bash(npm run lint:*), Bash(npm run fitness:*), Bash(npm run build:*)
 disable-model-invocation: true
@@ -8,9 +8,11 @@ disable-model-invocation: true
 
 # Apply an RFC to the event catalog
 
-You are running step 2 of the pipeline **rfc → event → test → feature**.
+You are running step 2 of the pipeline **rfc → event → test → feature → check**.
 Your job is to turn the RFC for one task into changes in the EventCatalog that lives
-in `events/`, on a new branch. Do not change `tests/` or `source/` in this step.
+in `events/`, on a new branch, and to record the RFC itself in the catalog as an ADR so
+every decision is tracked next to the resources it affects. Do not change `tests/` or
+`source/` in this step.
 
 ## Input
 
@@ -43,16 +45,44 @@ If it is missing, ask for it and stop.
    `events/node_modules/@eventcatalog/core/dist/docs/` are available.
 2. Read the current catalog structure in `events/` (this catalog is **nested**:
    `domains/<Domain>/services/<Service>/{events,commands,queries}/<Message>/`).
-3. From the RFC section *Event catalog changes* (and the rest of the RFC) build a short
-   plan: for each resource, the action (add / change / deprecate), its path, version
-   change, owners, `sends` / `receives` updates and schema changes.
+3. From the RFC sections *Event catalog changes*, *Use cases* and *Invariants and models*
+   build a short plan: for each resource, the action (add / change / deprecate), its
+   path, version change, owners, `sends` / `receives` updates, schema changes, and the
+   flows that change.
 4. Versioning rules: a new resource starts at `0.0.1`. A backwards compatible change to an
    existing message bumps the minor or patch version; a breaking change bumps the major
    version and keeps the previous version in `versioned/` as EventCatalog expects.
    If the RFC is unclear about compatibility, ask.
 5. Show the plan to the user and wait for confirmation before writing files.
 
-## Step 4. Write the catalog changes
+## Step 4. Record the RFC as an ADR
+
+Every RFC becomes an ADR in the catalog, so decisions are versioned and appear on the
+pages of the resources they affect. Follow `references/adrs.md` of the
+**catalog-documentation-creator** skill.
+
+- Path: `events/adrs/<task-id>/index.mdx` (or nested under the domain,
+  `events/domains/<Domain>/adrs/<task-id>/index.mdx`, if the decision only concerns one
+  domain; keep one convention per catalog).
+- Frontmatter:
+  - `id: <task-id>` (lowercase kebab-case if the catalog requires it), `name: "<task-id>: <RFC title>"`;
+  - `version`: `1.0.0` for a new ADR; bump it when the RFC for the same task is revised,
+    moving the previous version to `versioned/<version>/`;
+  - `summary`: the RFC summary in one or two sentences;
+  - `status`: RFC `accepted` → `accepted`, `draft` → `proposed`, `rejected` → `rejected`,
+    `superseded` → `superseded` (with `supersededBy`);
+  - `date`: the RFC acceptance date;
+  - `owners` / `decisionMakers`: the owning team (`bnpl-platform` unless the RFC says
+    otherwise);
+  - `appliesTo`: every domain, service, message, channel and flow from *Event catalog
+    changes*;
+  - `related` / `supersedes` / `amends`: earlier ADRs the RFC refers to;
+  - `x-rfc: rfcs/<task-id>.md` and `x-use-cases: [UC-<task-id>-01, ...]` for traceability.
+- Body: `## Context`, `## Decision`, `## Consequences` condensed from the RFC, then a
+  `## Use cases` section with the scenario ids and titles, and a link to the full RFC.
+- Add `<ADRTable />` to the affected domain page once, if it is not there yet.
+
+## Step 5. Write the catalog changes
 
 Use the official EventCatalog skill **catalog-documentation-creator** (installed in
 `.claude/skills/catalog-documentation-creator/`) for file layout, frontmatter and
@@ -60,11 +90,16 @@ schemas. The catalog already exists at `events/`, so skip its "create a new cata
 step. Keep the style of the existing files (language of summaries, `<NodeGraph />`,
 `<Schema file="schema.json" />`, `owners: [bnpl-platform]`, channel references).
 
-Every message must have an owner and a producer (`sends`), and consumers must list it in
-`receives`. If the RFC adds an architecture rule, you may add a fitness function using
-the official **fitness-functions** skill.
+- Every message must have an owner and a producer (`sends`), and consumers must list it
+  in `receives`.
+- If the RFC changes a business flow, update or add the EventCatalog **flow** (see
+  `references/flows.md`), with steps referencing the messages and the scenario ids.
+  Flow ids and step names are used for metric labels (`docs/observability-conventions.md`),
+  so keep them stable.
+- If the RFC adds an architecture rule, you may add a fitness function using the
+  official **fitness-functions** skill.
 
-## Step 5. Validate
+## Step 6. Validate
 
 Run in `events/`:
 
@@ -74,7 +109,7 @@ Run in `events/`:
 
 Fix any errors you introduced. Report warnings to the user.
 
-## Step 6. Commit
+## Step 7. Commit
 
 1. `git add events/`
 2. Commit with the message `event(<task-id>): <short summary of catalog changes>`.
@@ -82,6 +117,6 @@ Fix any errors you introduced. Report warnings to the user.
 
 ## Finish
 
-Tell the user the branch name (`event/<task-id>`), the list of changed resources with
-their new versions, the lint and fitness results, and the next step:
-`/tests-from-events <task-id>`.
+Tell the user the branch name (`event/<task-id>`), the ADR path and status, the list of
+changed resources with their new versions, the lint and fitness results, and the next
+step: `/tests-from-events <task-id>`.

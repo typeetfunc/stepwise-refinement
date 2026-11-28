@@ -1,5 +1,8 @@
 # Repository guide
 
+Run `/pipeline-init` once per repository (guarded by `.pipeline/initialized`); the stack
+and tools it chose are in `.pipeline/config.yml`.
+
 This repository follows a five-step delivery pipeline per task. Each step has a skill in
 `.claude/skills/` and its own branch, created from the previous one:
 
@@ -17,6 +20,9 @@ violations of new rules in this task's code.
 
 Follow the rules in `.claude/rules/` and `docs/review-rules.md`; they come from past reviews.
 
-The event catalog in `events/` is the source of truth for message contracts.
+The event catalog in `events/` is the source of truth for message contracts; every RFC is
+also recorded there as an ADR. Every logic change ships with logs, traces and metrics
+(`docs/observability-conventions.md`), and every RFC scenario id has a black-box and an
+observability test.
 
 @events/AGENTS.md
