@@ -2,3 +2,5 @@
 node_modules/
 .trash/
 .pipeline/review/
+reports/
+.stryker-tmp/
