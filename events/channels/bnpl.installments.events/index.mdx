@@ -13,5 +13,7 @@ deliveryGuarantee: at-least-once
 
 Messages of one plan share the key `planId`, so they keep their order within a partition.
 Delivery is at least once: consumers deduplicate by `planId`.
+The topic is created by deployment; producers do not create it (`allowAutoTopicCreation: false`).
+While it cannot be written to, InstallmentsService retries and counts `messaging_publish_failures_total`.
 
 <NodeGraph />
