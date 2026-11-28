@@ -4,9 +4,9 @@
 import { SpanStatusCode } from '@opentelemetry/api';
 import { SeverityNumber } from '@opentelemetry/api-logs';
 import type { StartedRedpandaContainer } from '@testcontainers/redpanda';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startRedpanda } from '../harness/infra';
-import { ensureTopics, kafkaClient } from '../harness/kafka';
+import { ensureTopics } from '../harness/kafka';
 import { collectMetrics, logEvents, metricDelta, oneSpan, parentSpanId, spansNamed } from '../harness/telemetry';
 import { eventually, InstallmentsSystem, planBody, TOPIC } from './system';
 
@@ -18,7 +18,9 @@ const OUTAGE_TIMEOUT = 120_000;
 let redpanda: StartedRedpandaContainer;
 let system: InstallmentsSystem;
 
-beforeAll(async () => {
+// A fresh broker per test: deleting a topic is not a reliable outage (Redpanda may
+// recreate it), a topic that never existed is.
+beforeEach(async () => {
   redpanda = await startRedpanda();
   system = new InstallmentsSystem(() => 100000, {
     kafkaBrokers: [redpanda.getBootstrapServers()],
@@ -27,7 +29,7 @@ beforeAll(async () => {
   await system.start();
 }, OUTAGE_TIMEOUT);
 
-afterAll(async () => {
+afterEach(async () => {
   await system?.stop();
   await redpanda?.stop();
 }, OUTAGE_TIMEOUT);
@@ -86,13 +88,6 @@ describe('UC-EX-1-03: Survive an event broker outage', () => {
   it(
     '[UC-EX-1-03.1][obs] failed attempts are ERROR spans with exceptions, ERROR logs and a failure count',
     async () => {
-      // the topic exists after the bb test, so delete it to start a new outage
-      const admin = kafkaClient('tests-admin', [redpanda.getBootstrapServers()]).admin();
-      await admin.connect();
-      await admin.deleteTopics({ topics: [TOPIC] });
-      await admin.disconnect();
-      await system.events.stop();
-
       const before = await collectMetrics();
       const body = planBody({ customerId: 'c-10', amountMinor: 30000 });
       await system.createPlan(body);
