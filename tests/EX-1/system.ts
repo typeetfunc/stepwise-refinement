@@ -69,14 +69,26 @@ export interface HttpResult<T = Record<string, unknown>> {
   body: T;
 }
 
+export interface SystemOptions {
+  /** Brokers of a broker of the test's own (outage tests); default: the shared one. */
+  kafkaBrokers?: string[];
+  /** Start recording (and create the topic) before the app starts; default true. */
+  recordEvents?: boolean;
+}
+
 export class InstallmentsSystem {
-  readonly events = new TopicRecorder([TOPIC]);
+  readonly events: TopicRecorder;
   private app: RunningApp | undefined;
 
-  constructor(private readonly limits: (customerId: string) => number | undefined) {}
+  constructor(
+    private readonly limits: (customerId: string) => number | undefined,
+    private readonly options: SystemOptions = {},
+  ) {
+    this.events = new TopicRecorder([TOPIC], { brokers: options.kafkaBrokers, fromBeginning: true });
+  }
 
   async start(): Promise<void> {
-    await this.events.start();
+    if (this.options.recordEvents ?? true) await this.events.start();
     const startApp = await loadStartApp();
     this.app = await startApp({
       temporal: {
@@ -84,7 +96,7 @@ export class InstallmentsSystem {
         namespace: inject('temporalNamespace'),
         taskQueue: uniqueTaskQueue('installments'),
       },
-      kafka: { brokers: inject('kafkaBrokers'), topic: TOPIC },
+      kafka: { brokers: this.options.kafkaBrokers ?? inject('kafkaBrokers'), topic: TOPIC },
       http: { port: 0 },
       limitOf: this.limits,
       clock: () => new Date(NOW),

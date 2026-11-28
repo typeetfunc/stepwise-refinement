@@ -11,12 +11,12 @@ export interface ReceivedMessage {
   value: unknown;
 }
 
-export function kafkaClient(clientId = 'tests'): Kafka {
-  return new Kafka({ clientId, brokers: inject('kafkaBrokers'), logLevel: logLevel.NOTHING });
+export function kafkaClient(clientId = 'tests', brokers: string[] = inject('kafkaBrokers')): Kafka {
+  return new Kafka({ clientId, brokers, logLevel: logLevel.NOTHING });
 }
 
-export async function ensureTopics(topics: string[]): Promise<void> {
-  const admin = kafkaClient('tests-admin').admin();
+export async function ensureTopics(topics: string[], brokers?: string[]): Promise<void> {
+  const admin = kafkaClient('tests-admin', brokers).admin();
   await admin.connect();
   try {
     await admin.createTopics({ topics: topics.map((topic) => ({ topic, numPartitions: 1 })), waitForLeaders: true });
@@ -36,13 +36,16 @@ export class TopicRecorder {
   readonly messages: ReceivedMessage[] = [];
   private consumer: Consumer | undefined;
 
-  constructor(private readonly topics: string[]) {}
+  constructor(
+    private readonly topics: string[],
+    private readonly options: { brokers?: string[]; fromBeginning?: boolean } = {},
+  ) {}
 
   async start(): Promise<void> {
-    await ensureTopics(this.topics);
-    this.consumer = kafkaClient().consumer({ groupId: `tests-${crypto.randomUUID()}` });
+    await ensureTopics(this.topics, this.options.brokers);
+    this.consumer = kafkaClient('tests', this.options.brokers).consumer({ groupId: `tests-${crypto.randomUUID()}` });
     await this.consumer.connect();
-    await this.consumer.subscribe({ topics: this.topics, fromBeginning: false });
+    await this.consumer.subscribe({ topics: this.topics, fromBeginning: this.options.fromBeginning ?? false });
     let joined!: () => void;
     const ready = new Promise<void>((r) => (joined = r));
     this.consumer.on(this.consumer.events.GROUP_JOIN, () => joined());
