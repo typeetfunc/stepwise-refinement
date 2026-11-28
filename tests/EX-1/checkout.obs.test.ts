@@ -6,6 +6,7 @@ import type { ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   collectMetrics,
+  histogramSum,
   finishedSpans,
   logEvents,
   logRecords,
@@ -100,6 +101,7 @@ async function expectCreatedTelemetry(planId: string, count: number, before: Met
   expect(publish.attributes).toMatchObject({
     'messaging.system': 'kafka',
     'messaging.destination.name': TOPIC,
+    'messaging.operation.type': 'send',
     'messaging.message.name': 'InstallmentPlanCreated',
     'messaging.message.version': VERSION,
   });
@@ -109,6 +111,7 @@ async function expectCreatedTelemetry(planId: string, count: number, before: Met
 
   const [requested] = logEvents('installment_plan.requested', { 'plan.id': planId });
   expect(requested?.severityNumber).toBe(SeverityNumber.INFO);
+  expect(requested?.severityText).toBe('INFO');
   expect(requested?.attributes['service']).toBe(SERVICE);
   expect(typeof requested?.attributes['customer.id']).toBe('string');
   expect(requested?.spanContext?.traceId).toBe(root.spanContext().traceId);
@@ -130,6 +133,12 @@ async function expectCreatedTelemetry(planId: string, count: number, before: Met
       message: 'CreateInstallmentPlan',
     }),
   ).toBe(1);
+  // the histogram records seconds: one request takes more than 0 and less than 5 seconds
+  const seconds =
+    histogramSum(await collectMetrics(), 'messaging_process_duration_seconds') -
+    histogramSum(before, 'messaging_process_duration_seconds');
+  expect(seconds).toBeGreaterThan(0);
+  expect(seconds).toBeLessThan(5);
   expect(
     await metricDelta(before, 'installments_limit_reservations_total', { service: SERVICE, outcome: 'reserved' }),
   ).toBe(1);
@@ -197,6 +206,22 @@ describe('UC-EX-1-01: Create an installment plan — telemetry', () => {
     const body = planBody({ customerId: 'c-1', amountMinor: 30000, installmentsCount: 3 });
     await createAndWait(body, PUBLISH_CREATED);
     await expectCreatedTelemetry(body.planId, 3, before);
+
+    // Then GET /installment-plans/P1 returns the plan: a GetInstallmentPlan span and a success count
+    const beforeGet = await collectMetrics();
+    await system.waitForStatus(body.planId, 'ACTIVE');
+    const get = spansNamed(`${SERVICE} process GetInstallmentPlan`)
+      .filter((s) => s.attributes['plan.id'] === body.planId)
+      .at(-1);
+    expect(get?.kind).toBe(SpanKind.SERVER);
+    expect(get?.attributes['http.response.status_code']).toBe(200);
+    expect(get?.attributes['error.type']).toBeUndefined();
+    expect(
+      await metricDelta(beforeGet, 'messaging_messages_processed_total', processed('GetInstallmentPlan', 'success')),
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      await metricDelta(beforeGet, 'messaging_messages_processed_total', processed('GetInstallmentPlan', 'rejected')),
+    ).toBe(0);
   });
 
   it('[UC-EX-1-01.2][obs] uneven split: same telemetry as a created plan', async () => {
@@ -246,9 +271,8 @@ describe('UC-EX-1-01: Create an installment plan — telemetry', () => {
     expect(children.map((s) => s.name)).toEqual([]);
     const [warn] = logEvents('installment_plan.validation_failed');
     expect(warn?.severityNumber).toBe(SeverityNumber.WARN);
-    const fields = String(warn?.attributes['fields']);
-    expect(fields).toContain('installmentsCount');
-    expect(fields).toContain('amountMinor');
+    expect(warn?.severityText).toBe('WARN');
+    expect(warn?.attributes['fields']).toBe('amountMinor,installmentsCount');
     expect(JSON.stringify(warn?.attributes)).not.toContain('999');
     expect(
       await metricDelta(before, 'messaging_messages_processed_total', processed('CreateInstallmentPlan', 'rejected')),
@@ -260,6 +284,15 @@ describe('UC-EX-1-01: Create an installment plan — telemetry', () => {
     expect(await metricDelta(before, 'flow_step_total', { flow: FLOW, step: 'reserve-limit' })).toBe(0);
     expect(await metricDelta(before, 'installments_limit_reservations_total')).toBe(0);
     expect(await metricDelta(before, 'messaging_messages_published_total')).toBe(0);
+  });
+
+  it('[UC-EX-1-01.6][obs] a non-string planId is not put on the span', async () => {
+    await system.createPlan({ ...planBody({ customerId: 'c-1' }), planId: 42 });
+    const root = spansNamed(S)
+      .filter((s) => s.attributes['http.response.status_code'] === 400)
+      .at(-1);
+    expect(root).toBeDefined();
+    expect(root?.attributes['plan.id']).toBeUndefined();
   });
 
   it('[UC-EX-1-01.7][obs] duplicate request: second span marked duplicate, no new activity, one publish', async () => {

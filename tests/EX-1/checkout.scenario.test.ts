@@ -231,6 +231,18 @@ describe('UC-EX-1-01: Create an installment plan', () => {
 });
 
 describe('UC-EX-1-02: Get the plan status', () => {
+  // Outside the RFC scenarios: only the two documented routes exist.
+  it.each([
+    { method: 'GET', path: '/installment-plans' },
+    { method: 'PUT', path: '/installment-plans' },
+    { method: 'POST', path: '/installment-plans/x' },
+    { method: 'GET', path: '/installment-plans/a/b' },
+    { method: 'GET', path: '/v2/installment-plans/x' },
+  ])('[UC-EX-1-02.1][bb] unknown route $method $path is 404 NOT_FOUND', async ({ method, path }) => {
+    const res = await system.request(method, path);
+    expect(res).toEqual({ status: 404, body: { error: 'NOT_FOUND' } });
+  });
+
   // When the checkout requests GET /installment-plans/<random uuid>
   // Then the response is 404 with error "PLAN_NOT_FOUND"
   it('[UC-EX-1-02.1][bb] unknown plan', async () => {

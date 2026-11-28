@@ -114,6 +114,20 @@ export function metricValue(snapshot: MetricSnapshot, name: string, labels: Attr
   return total;
 }
 
+/** Sum of the recorded values of histogram `name` (for example total seconds) over points matching `labels`. */
+export function histogramSum(snapshot: MetricSnapshot, name: string, labels: Attributes = {}): number {
+  let total = 0;
+  for (const scope of snapshot.scopeMetrics) {
+    for (const metric of scope.metrics) {
+      if (metric.descriptor.name !== name || metric.dataPointType !== DataPointType.HISTOGRAM) continue;
+      for (const point of metric.dataPoints) {
+        if (matches(point.attributes, labels)) total += (point.value as { sum?: number }).sum ?? 0;
+      }
+    }
+  }
+  return total;
+}
+
 /** Label sets (attributes) used by any point of `name`, to check for forbidden labels. */
 export function metricLabelSets(snapshot: MetricSnapshot, name: string): Attributes[] {
   return snapshot.scopeMetrics.flatMap((s) =>

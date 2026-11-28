@@ -115,6 +115,12 @@ export class InstallmentsSystem {
     return readJson(res);
   }
 
+  /** Any request, for routes outside the API. */
+  async request(method: string, path: string): Promise<HttpResult> {
+    const res = await fetch(`${this.baseUrl}${path}`, { method, ...(method === 'GET' ? {} : { body: '{}' }) });
+    return readJson(res);
+  }
+
   /** POST with a raw body, for malformed requests. */
   async postRaw(body: string): Promise<HttpResult> {
     const res = await fetch(`${this.baseUrl}/installment-plans`, {
