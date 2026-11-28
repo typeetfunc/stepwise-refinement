@@ -1,37 +1,37 @@
 # Code Quality Playground
 
-Один раз на репозиторий: `/pipeline-init` — уточняет стек, ставит инструменты для всех видов
-тестирования и проверок, подстраивает скиллы и создаёт `.pipeline/initialized` (защита от повторного запуска).
+Once per repository: `/pipeline-init` — clarifies the stack, installs tools for every kind of
+testing and checks, adapts the skills and creates `.pipeline/initialized` (guards against re-running).
 
-Каждая задача проходит цепочку веток, на каждом шаге — свой скилл Claude Code
-(`.claude/skills/`), аргумент — id задачи:
+Each task goes through a chain of branches; every step has its own Claude Code skill
+(`.claude/skills/`), the argument is the task id:
 
-| Шаг | Скилл | Ветка (от какой) | Что меняется |
-|-----|-------|------------------|--------------|
-| 1 | `/rfc-create <task-id> [описание]` | `rfc/<task-id>` (от `main`) | `rfcs/<task-id>.md` (BDD-юзкейсы с id, инварианты, observability) |
-| 2 | `/events-from-rfc <task-id>` | `event/<task-id>` (от `rfc/<task-id>`) | EventCatalog в `events/` + RFC как ADR в `events/adrs/` |
-| 3 | `/tests-from-events <task-id>` | `test/<task-id>` (от `event/<task-id>`) | тесты в `tests/`: на каждый кейс black-box + observability, property / model-based |
-| 4 | `/feature-from-tests <task-id>` | `feature/<task-id>` (от `test/<task-id>`) | код в `source/` с обязательными логами, трейсами, метриками; мутационное тестирование |
-| 5 | `/rules-from-review <task-id> [PR…]` | `check/<task-id>` (от `feature/<task-id>`) | правила из ревью: автопроверки (линтеры, Semgrep, CodeQL, dependency-cruiser, fitness…) или правила для агента в `.claude/rules/`; реестр — `docs/review-rules.md` |
+| Step | Skill | Branch (from) | What changes |
+|------|-------|---------------|--------------|
+| 1 | `/rfc-create <task-id> [description]` | `rfc/<task-id>` (from `main`) | `rfcs/<task-id>.md` (BDD use cases with ids, invariants, observability) |
+| 2 | `/events-from-rfc <task-id>` | `event/<task-id>` (from `rfc/<task-id>`) | EventCatalog in `events/` + RFC as an ADR in `events/adrs/` |
+| 3 | `/tests-from-events <task-id>` | `test/<task-id>` (from `event/<task-id>`) | tests in `tests/`: black-box + observability for every case, property / model-based |
+| 4 | `/feature-from-tests <task-id>` | `feature/<task-id>` (from `test/<task-id>`) | code in `source/` with mandatory logs, traces, metrics; mutation testing |
+| 5 | `/rules-from-review <task-id> [PR…]` | `check/<task-id>` (from `feature/<task-id>`) | rules from review: automated checks (linters, Semgrep, CodeQL, dependency-cruiser, fitness…) or agent rules in `.claude/rules/`; registry — `docs/review-rules.md` |
 
 ```
-rfcs/      RFC по задачам + шаблон
-events/    EventCatalog (домены, сервисы, сообщения, схемы, fitness-правила)
-tests/     интеграционные тесты
-source/    код сервисов
-docs/      реестр правил из ревью, конвенции observability, теоретическая база
-.pipeline/ стек и инструменты (config.yml), защита init
+rfcs/      per-task RFCs + template
+events/    EventCatalog (domains, services, messages, schemas, fitness rules)
+tests/     integration tests
+source/    service code
+docs/      review rules registry, observability conventions, theoretical background
+.pipeline/ stack and tools (config.yml), init guard
 .claude/skills/
   rfc-create, events-from-rfc, tests-from-events, feature-from-tests,
-  rules-from-review, pipeline-init                                     — пайплайн
-  catalog-documentation-creator, fitness-functions                     — официальные скиллы EventCatalog
+  rules-from-review, pipeline-init                                     — pipeline
+  catalog-documentation-creator, fitness-functions                     — official EventCatalog skills
 ```
 
-Официальные скиллы взяты из [event-catalog/skills](https://github.com/event-catalog/skills)
-(MIT, commit `3968cc9`). Обновить: `npx skills add event-catalog/skills --skill catalog-documentation-creator`.
+The official skills are taken from [event-catalog/skills](https://github.com/event-catalog/skills)
+(MIT, commit `3968cc9`). To update: `npx skills add event-catalog/skills --skill catalog-documentation-creator`.
 
-Как запускать каталог — см. [`events/README.md`](events/README.md).
+How to run the catalog — see [`events/README.md`](events/README.md).
 
-Теоретическая база (пошаговое уточнение, Event-B, contract-based design, SDD): [`docs/refinement-background.md`](docs/refinement-background.md).
+Theoretical background (stepwise refinement, Event-B, contract-based design, SDD): [`docs/refinement-background.md`](docs/refinement-background.md).
 
-Ревью веток — в локальном Forgejo (MR открываются автоматически при push, `/rules-from-review` забирает из них комментарии и отвечает): [`docs/forgejo.md`](docs/forgejo.md).
+Branch review happens in a local Forgejo (MRs are opened automatically on push, `/rules-from-review` pulls comments from them and replies): [`docs/forgejo.md`](docs/forgejo.md).

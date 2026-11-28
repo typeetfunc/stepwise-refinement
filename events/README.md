@@ -1,32 +1,21 @@
-# BNPL EventCatalog — минимальный пример
+# BNPL EventCatalog — minimal example
 
-Минимальный каталог [EventCatalog](https://eventcatalog.dev) (core 5.15.0) для BNPL-архитектуры.
+A minimal [EventCatalog](https://eventcatalog.dev) (core 5.15.0) catalog for a BNPL architecture.
 
-## Запуск
+## Running
 
 ```bash
 npm install
 npm run dev      # http://localhost:3000
-npm run build    # статический сайт в dist/
-npm run lint     # проверка frontmatter и ссылок
-npm run fitness  # архитектурные правила из fitness/
+npm run build    # static site in dist/
+npm run lint     # frontmatter and link checks
+npm run fitness  # architecture rules from fitness/
 ```
 
-## Что внутри
+## What's inside
 
-```
-teams/bnpl-platform.mdx                      команда-владелец
-channels/bnpl.events/                        Kafka-топик bnpl.{env}.events
-domains/Installments/index.mdx               домен рассрочек
-  services/CustomersService/                 шлёт CreateInstallmentPlan, слушает InstallmentPlanCreated
-  services/LimitsService/
-    events/LimitReserved/                    событие + JSON Schema
-  services/InstallmentsService/
-    commands/CreateInstallmentPlan/          команда + JSON Schema
-    events/InstallmentPlanCreated/           событие + JSON Schema
-```
+The catalog is currently empty: no domains, services, messages, channels or teams yet.
+Add them under `domains/`, `channels/` and `teams/`; relationships between services are defined by the
+`sends` / `receives` frontmatter fields, and EventCatalog draws the diagrams from them (`<NodeGraph />`).
 
-Связи между сервисами задаются полями `sends` / `receives` во frontmatter,
-по ним EventCatalog сам рисует диаграммы (`<NodeGraph />`).
-
-Документация лежит локально: `node_modules/@eventcatalog/core/dist/docs/`.
+The documentation is available locally: `node_modules/@eventcatalog/core/dist/docs/`.
