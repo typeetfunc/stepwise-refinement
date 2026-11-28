@@ -1,7 +1,7 @@
 ---
 id: EX-1
 name: "EX-1: Installment plan checkout"
-version: 1.0.0
+version: 1.1.0
 summary: Installment plans are created by a Temporal workflow that reserves the customer's limit idempotently and publishes InstallmentPlanCreated or InstallmentPlanRejected to Kafka.
 status: accepted
 date: 2026-11-28
@@ -30,6 +30,7 @@ x-rfc: rfcs/EX-1.md
 x-use-cases:
   - UC-EX-1-01
   - UC-EX-1-02
+  - UC-EX-1-03
 ---
 
 ## Context
@@ -49,6 +50,9 @@ checkout.
   by `planId`, `reserved + amount <= limit`), `publishPlanCreated`, `publishPlanRejected`.
 - The schedule splits the amount into 3, 4 or 6 installments due every 30 days; the first
   installments carry the remainder.
+- A failed publish fails the activity; Temporal retries it until the broker accepts the
+  message, so a broker outage delays a plan but does not lose it. Failed attempts are
+  counted in `messaging_publish_failures_total`. The service never creates topics.
 - Outcome events go to Kafka topic `bnpl.installments.events` with key `planId` and
   header `traceparent`; one request is one trace across HTTP, workflow and Kafka.
 
@@ -71,5 +75,8 @@ checkout.
 | UC-EX-1-01.7 | Duplicate request is idempotent |
 | UC-EX-1-01.8 | Same planId with a different body is a conflict |
 | UC-EX-1-02.1 | Unknown plan |
+| UC-EX-1-03.1 | Kafka is unavailable when the plan is published, then comes back |
+
+Version 1.1.0 adds the broker outage scenario (UC-EX-1-03) and OTLP export of telemetry.
 
 Full RFC: `rfcs/EX-1.md` on branch `rfc/EX-1`.
