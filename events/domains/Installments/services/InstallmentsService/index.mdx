@@ -1,0 +1,44 @@
+---
+id: InstallmentsService
+name: Installments Service
+version: 0.0.1
+summary: HTTP API plus Temporal workflow that reserves the customer's limit and publishes the installment plan outcome.
+owners:
+  - bnpl-platform
+receives:
+  - id: CreateInstallmentPlan
+    version: 0.0.1
+    triggers:
+      - id: InstallmentPlanCreated
+        condition: limit reserved
+      - id: InstallmentPlanRejected
+        condition: limit insufficient
+  - id: GetInstallmentPlan
+    version: 0.0.1
+sends:
+  - id: InstallmentPlanCreated
+    version: 0.0.1
+    to:
+      - id: bnpl.installments.events
+  - id: InstallmentPlanRejected
+    version: 0.0.1
+    to:
+      - id: bnpl.installments.events
+repository:
+  language: TypeScript
+  url: http://localhost:3000/andrii/code-quality-playground/src/branch/main/source/installments
+---
+
+One deployable with three parts:
+
+- **HTTP API**: `POST /installment-plans` (command `CreateInstallmentPlan`, answers `202`,
+  `400 VALIDATION_FAILED` or `409 PLAN_ID_CONFLICT`) and `GET /installment-plans/{planId}`
+  (query `GetInstallmentPlan`, `200` or `404 PLAN_NOT_FOUND`).
+- **Temporal workflow** `installmentPlanWorkflow`, workflow id `installment-plan-<planId>`:
+  orchestration only, status through the workflow query `status`.
+- **Activities** `reserveLimit` (idempotent by `planId`), `publishPlanCreated`,
+  `publishPlanRejected`.
+
+<NodeGraph />
+
+<MessageTable />

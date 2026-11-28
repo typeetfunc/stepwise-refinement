@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InstallmentPlanCreated",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planId",
+    "customerId",
+    "orderId",
+    "amountMinor",
+    "currency",
+    "installments",
+    "createdAt"
+  ],
+  "properties": {
+    "planId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "customerId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "amountMinor": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 10000000
+    },
+    "currency": {
+      "const": "EUR"
+    },
+    "installments": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "dueDate",
+          "amountMinor"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CreateInstallmentPlan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planId",
+    "customerId",
+    "orderId",
+    "amountMinor",
+    "currency",
+    "installmentsCount"
+  ],
+  "properties": {
+    "planId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "customerId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "amountMinor": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 10000000
+    },
+    "currency": {
+      "const": "EUR"
+    },
+    "installmentsCount": {
+      "enum": [
+        3,
+        4,
+        6
+      ]
+    }
+  }
+}

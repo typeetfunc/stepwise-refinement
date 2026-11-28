@@ -1,0 +1,17 @@
+---
+id: InstallmentPlanCreated
+name: Installment plan created
+version: 0.0.1
+summary: The customer's limit was reserved and the payment schedule was built.
+owners:
+  - bnpl-platform
+schemaPath: schema.json
+---
+
+Published on `bnpl.installments.events`, key `planId`. Installment `i` is due 30·i days
+after the creation date; amounts add up to `amountMinor`, the first installments carry the
+remainder.
+
+<NodeGraph />
+
+<Schema file="schema.json" />

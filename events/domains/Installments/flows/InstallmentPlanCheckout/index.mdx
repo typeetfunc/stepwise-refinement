@@ -1,0 +1,63 @@
+---
+id: InstallmentPlanCheckout
+name: Installment plan checkout
+version: 0.0.1
+summary: Merchant checkout asks for an installment plan; the customer's limit is reserved and the plan is created or rejected. Step ids are the `step` label of flow_step_total.
+owners:
+  - bnpl-platform
+steps:
+  - id: merchant-checkout
+    title: Merchant checkout
+    externalSystem:
+      name: Merchant checkout
+      summary: The merchant's checkout page calls the BNPL API.
+    next_step:
+      id: create-installment-plan
+      label: POST /installment-plans
+
+  - id: create-installment-plan
+    summary: "UC-EX-1-01.1..01.8: validated, idempotent by planId; 202, 400 or 409."
+    message:
+      id: CreateInstallmentPlan
+      version: 0.0.1
+    next_step:
+      id: installments-service
+      label: starts installmentPlanWorkflow
+
+  - id: installments-service
+    service:
+      id: InstallmentsService
+      version: 0.0.1
+    next_step:
+      id: reserve-limit
+      label: activity reserveLimit
+
+  - id: reserve-limit
+    title: Reserve customer limit
+    summary: "reserved + amount <= limit (INV-EX-1-04); idempotent by planId."
+    next_steps:
+      - id: plan-created
+        label: limit reserved
+      - id: plan-rejected
+        label: limit insufficient
+
+  - id: plan-created
+    summary: "UC-EX-1-01.1, 01.2, 01.5, 01.7"
+    message:
+      id: InstallmentPlanCreated
+      version: 0.0.1
+
+  - id: plan-rejected
+    summary: "UC-EX-1-01.3, 01.4"
+    message:
+      id: InstallmentPlanRejected
+      version: 0.0.1
+---
+
+The checkout polls `GetInstallmentPlan` for the outcome.
+
+Telemetry: every request is one trace (root span `InstallmentsService process CreateInstallmentPlan`),
+and every step counts `flow_step_total{flow="InstallmentPlanCheckout", step="<step id>", outcome}`
+(steps `create-installment-plan`, `reserve-limit`, `plan-created`, `plan-rejected`).
+
+<NodeGraph />

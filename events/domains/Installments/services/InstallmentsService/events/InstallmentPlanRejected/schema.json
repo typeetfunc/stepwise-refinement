@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InstallmentPlanRejected",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planId",
+    "customerId",
+    "orderId",
+    "amountMinor",
+    "currency",
+    "reason",
+    "rejectedAt"
+  ],
+  "properties": {
+    "planId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "customerId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "amountMinor": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 10000000
+    },
+    "currency": {
+      "const": "EUR"
+    },
+    "reason": {
+      "enum": [
+        "LIMIT_EXCEEDED"
+      ]
+    },
+    "rejectedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

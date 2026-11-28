@@ -1,0 +1,21 @@
+---
+id: Installments
+name: Installments
+version: 0.0.1
+summary: Turning orders into installment plans within the customer's credit limit.
+owners:
+  - bnpl-platform
+services:
+  - id: InstallmentsService
+flows:
+  - id: InstallmentPlanCheckout
+---
+
+The Installments domain decides whether an order can be split into installments, reserves
+the customer's credit limit and publishes the payment schedule.
+
+<NodeGraph />
+
+## Decisions
+
+<ADRTable />

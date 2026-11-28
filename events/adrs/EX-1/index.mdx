@@ -1,0 +1,75 @@
+---
+id: EX-1
+name: "EX-1: Installment plan checkout"
+version: 1.0.0
+summary: Installment plans are created by a Temporal workflow that reserves the customer's limit idempotently and publishes InstallmentPlanCreated or InstallmentPlanRejected to Kafka.
+status: accepted
+date: 2026-11-28
+owners:
+  - bnpl-platform
+decisionMakers:
+  - bnpl-platform
+appliesTo:
+  - type: domain
+    id: Installments
+  - type: service
+    id: InstallmentsService
+  - type: command
+    id: CreateInstallmentPlan
+  - type: query
+    id: GetInstallmentPlan
+  - type: event
+    id: InstallmentPlanCreated
+  - type: event
+    id: InstallmentPlanRejected
+  - type: channel
+    id: bnpl.installments.events
+  - type: flow
+    id: InstallmentPlanCheckout
+x-rfc: rfcs/EX-1.md
+x-use-cases:
+  - UC-EX-1-01
+  - UC-EX-1-02
+---
+
+## Context
+
+The BNPL platform has no way to turn an order into an installment plan. The flow must
+reserve the customer's credit limit and publish the outcome, and it must survive crashes
+between the reservation and the publication, retries and duplicate requests from the
+checkout.
+
+## Decision
+
+- InstallmentsService takes `CreateInstallmentPlan` over HTTP and starts the Temporal
+  workflow `installmentPlanWorkflow` with workflow id `installment-plan-<planId>`; a
+  duplicate request with the same body is answered from the running workflow, a different
+  body with `409 PLAN_ID_CONFLICT`.
+- The workflow only orchestrates; side effects are activities: `reserveLimit` (idempotent
+  by `planId`, `reserved + amount <= limit`), `publishPlanCreated`, `publishPlanRejected`.
+- The schedule splits the amount into 3, 4 or 6 installments due every 30 days; the first
+  installments carry the remainder.
+- Outcome events go to Kafka topic `bnpl.installments.events` with key `planId` and
+  header `traceparent`; one request is one trace across HTTP, workflow and Kafka.
+
+## Consequences
+
+- Exactly one outcome event per plan, delivered at least once: consumers deduplicate by `planId`.
+- Limits are configuration and are never released in this version (no cancellation).
+- Limits live inside InstallmentsService; a separate limits service is a later decision.
+
+## Use cases
+
+| Id | Scenario |
+|----|----------|
+| UC-EX-1-01.1 | Plan within the limit is created with an even schedule |
+| UC-EX-1-01.2 | Remainder goes to the first installments |
+| UC-EX-1-01.3 | Amount above the limit is rejected |
+| UC-EX-1-01.4 | Limit used by an earlier plan is not available to the next one |
+| UC-EX-1-01.5 | Amount exactly equal to the available limit is accepted |
+| UC-EX-1-01.6 | Invalid request is refused without starting a plan |
+| UC-EX-1-01.7 | Duplicate request is idempotent |
+| UC-EX-1-01.8 | Same planId with a different body is a conflict |
+| UC-EX-1-02.1 | Unknown plan |
+
+Full RFC: `rfcs/EX-1.md` on branch `rfc/EX-1`.

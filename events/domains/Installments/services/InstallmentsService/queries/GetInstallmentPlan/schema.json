@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GetInstallmentPlan (response)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planId",
+    "customerId",
+    "orderId",
+    "amountMinor",
+    "currency",
+    "installmentsCount",
+    "status"
+  ],
+  "properties": {
+    "planId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "customerId": {
+      "type": "string"
+    },
+    "orderId": {
+      "type": "string"
+    },
+    "amountMinor": {
+      "type": "integer"
+    },
+    "currency": {
+      "const": "EUR"
+    },
+    "installmentsCount": {
+      "enum": [
+        3,
+        4,
+        6
+      ]
+    },
+    "status": {
+      "enum": [
+        "PENDING",
+        "ACTIVE",
+        "REJECTED"
+      ]
+    },
+    "installments": {
+      "$ref": "#/$defs/installments"
+    },
+    "reason": {
+      "enum": [
+        "LIMIT_EXCEEDED"
+      ]
+    }
+  },
+  "$defs": {
+    "installments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "dueDate",
+          "amountMinor"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}

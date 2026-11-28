@@ -1,0 +1,17 @@
+---
+id: bnpl.installments.events
+name: Installments events
+version: 0.0.1
+summary: Kafka topic with the outcome events of installment plans. Key is planId, header traceparent carries the trace context.
+owners:
+  - bnpl-platform
+address: bnpl.installments.events
+protocols:
+  - kafka
+deliveryGuarantee: at-least-once
+---
+
+Messages of one plan share the key `planId`, so they keep their order within a partition.
+Delivery is at least once: consumers deduplicate by `planId`.
+
+<NodeGraph />

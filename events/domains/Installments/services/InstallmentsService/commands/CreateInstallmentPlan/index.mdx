@@ -1,0 +1,22 @@
+---
+id: CreateInstallmentPlan
+name: Create installment plan
+version: 0.0.1
+summary: Merchant checkout asks to split an order into an installment plan. HTTP POST /installment-plans.
+owners:
+  - bnpl-platform
+schemaPath: schema.json
+---
+
+Sent over HTTP: `POST /installment-plans` with this body.
+
+| Response | When |
+|----------|------|
+| `202 {"planId","status":"PENDING"}` | valid and new `planId`: the workflow is started |
+| `202` with the current status | the same `planId` with an identical body (idempotent) |
+| `400 {"error":"VALIDATION_FAILED","details":[...]}` | the body breaks the schema; nothing is started |
+| `409 {"error":"PLAN_ID_CONFLICT"}` | the same `planId` with a different body |
+
+<NodeGraph />
+
+<Schema file="schema.json" />
