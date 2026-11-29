@@ -1,5 +1,5 @@
 {
-  "name": "code-quality-playground",
+  "name": "stepwise-refinement",
   "version": "0.0.0",
   "private": true,
   "description": "Pipeline playground: RFC -> EventCatalog -> tests -> feature -> review rules",
