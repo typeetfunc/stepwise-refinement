@@ -1,4 +1,4 @@
-# Code Quality Playground
+# Stepwise Refinement
 
 Once per repository: `/pipeline-init` — clarifies the stack, installs tools for every kind of
 testing and checks, adapts the skills and creates `.pipeline/initialized` (guards against re-running).
@@ -35,3 +35,33 @@ How to run the catalog — see [`events/README.md`](events/README.md).
 Theoretical background (stepwise refinement, Event-B, contract-based design, SDD): [`docs/refinement-background.md`](docs/refinement-background.md).
 
 Branch review happens in a local Forgejo (MRs are opened automatically on push, `/rules-from-review` pulls comments from them and replies): [`docs/forgejo.md`](docs/forgejo.md).
+
+## Example run: EX-1, installment plan checkout
+
+`main` holds only the pipeline itself. A full run of it for one example task, **EX-1**
+(a merchant's checkout splits an order into a 3, 4 or 6 installment plan; Node 24,
+TypeScript, Temporal and Kafka), lives on stacked branches, each created from the previous
+one and reviewed as its own merge request in the local Forgejo:
+
+| Branch | Step | What it contains |
+|--------|------|------------------|
+| `chore/pipeline-init` | `/pipeline-init` (merged into `main`, MR !4) | Stack and tools in `.pipeline/config.yml`: Node 24, Temporal, Kafka (Redpanda), Vitest, Stryker, dependency-cruiser, EventCatalog |
+| `rfc/EX-1` | 1, `/rfc-create` (MR !5) | `rfcs/EX-1.md`: BDD use cases with ids (`UC-EX-1-…`), invariants (the schedule adds up to the order amount, reservations never exceed the limit), observability plan |
+| `event/EX-1` | 2, `/events-from-rfc` (MR !6) | EventCatalog in `events/`: Installments domain, InstallmentsService, `InstallmentPlanCreated` / `InstallmentPlanRejected` and the API messages with schemas, the checkout flow, channels, fitness rules, and the RFC as ADR EX-1 |
+| `test/EX-1` | 3, `/tests-from-events` (MR !7) | `tests/EX-1/`: a black-box and an observability test for every use case id, property and model-based tests, test infrastructure (Temporal dev server, Redpanda in Testcontainers) |
+| `feature/EX-1` | 4, `/feature-from-tests` (MR !8) | `source/installments/`: HTTP API, Temporal workflow and activities, Kafka producer, logs / traces / metrics with OTLP export; pure domain logic with unit and property tests; mutation testing with Stryker |
+| `check/EX-1` | 5, `/rules-from-review` (MR !9) | Rules from the review of MRs !7 and !8: [`docs/review-rules.md`](docs/review-rules.md), ESLint rules and `scripts/step-scope.mjs` run by `npm run check`, agent rules in `.claude/rules/`, and the fixes of the reviewed code |
+
+The run went through the pipeline twice. After the first pass a broker outage scenario
+(`UC-EX-1-03.1`: the plan survives Kafka being down, and publish failures are counted) was
+added to the RFC, and the change flowed down again: `main` was merged into `rfc/EX-1`, each
+branch into the next one, and every step updated only its own folder.
+
+The review found 5 bugs (among them a timestamp taken inside a retried activity, a 500 on a
+malformed path, an unbounded request body, telemetry lost on shutdown) and 9 remarks in
+total. They became 8 rules: 4 are enforced by `npm run check`, 4 are agent rules that Claude
+Code loads on every task. The full log of what was found and where each rule is enforced is
+in `docs/review-rules.md` on `check/EX-1`.
+
+To look at the result, check out `check/EX-1`, the tip of the stack: it contains every step.
+To run the tests, see [`tests/README.md`](tests/README.md) (needs Docker and Node 24).
