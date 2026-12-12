@@ -84,6 +84,11 @@ M1 (refinement, ≈ EventCatalog)
 - [Kiro specs](https://kiro.dev/docs/specs/) — requirements → design → tasks.
 - [Parsel](https://arxiv.org/abs/2212.10561) (NeurIPS 2023) — an LLM recursively decomposes a task
   into a hierarchy of functions with specs and tests.
+- [Interpretable Context Methodology](https://arxiv.org/abs/2603.16021) (ICM, 2026) — not about
+  refinement but about delivering context: stages as folders, a stage contract of
+  `Inputs / Process / Outputs`, five context layers (identity, routing, stage contract, reference
+  files, working artifacts), and a human editing the output at every stage boundary.
+  [Repository](https://github.com/RinDig/Interpretable-Context-Methodology-ICM-).
 
 ## 4. How this maps onto our pipeline
 
@@ -107,3 +112,29 @@ Ideas that can be carried over without formal proofs:
 5. **Recursion:** if a change affects an underlying service or library, its own
    `rfc → event → test → feature` cycle is run for it, and the parent's contract (assume/guarantee) becomes
    the input for the component's RFC.
+
+## 5. The pipeline in ICM terms
+
+| ICM layer | Here |
+|-----------|------|
+| 0. Identity (`CLAUDE.md`) | `CLAUDE.md` |
+| 1. Routing (`CONTEXT.md`) | "Which file to read" in `CLAUDE.md`; per component, `source/<component>/CONTEXT.md` |
+| 2. Stage contract | the step's `SKILL.md`: the *Inputs* table and the *Verify* section |
+| 3. Reference (same for every run) | `.pipeline/config.yml`, `rfcs/TEMPLATE.md`, conventions, review rules, skill `references/` |
+| 4. Working artifacts of a run | the task's RFC, catalog changes, tests and code on the `<step>/<task-id>` branches |
+
+The difference from ICM: once merged, a task's working artifacts (catalog, tests, code) become
+reference material for the next tasks. The pipeline is spec-anchored, not a factory of
+independent runs.
+
+ICM ideas implemented here:
+
+- **Verify in the stage contract** — `npm run verify` checks each layer against every layer above
+  it (`scripts/verify-layers.mjs`).
+- **Incremental re-run** — `npm run pipeline:status` shows which branches have not merged the
+  previous step and which RFC ids the ADR or the tests still lack.
+- **Edit the source, not the output** — `/rules-from-review` learns from human edits on step
+  branches (`npm run human-edits`) as well as from review comments; when an edit shows that a step
+  lacked an input, the step itself changes (*Inputs*, *Verify*, the RFC template).
+- **Recursive routing** — a component's `CONTEXT.md` and sub-tasks `<task-id>-<component>` with a
+  *Parent contract* (assume/guarantee) that `npm run verify` checks against the parent RFC.

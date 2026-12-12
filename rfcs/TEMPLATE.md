@@ -5,6 +5,7 @@ status: draft # draft | accepted | rejected | superseded
 authors:
   - <name>
 created: <YYYY-MM-DD>
+# parent: <parent-task-id>   # sub-tasks only: this RFC refines one component of the parent
 ---
 
 # <task-id>: <title>
@@ -124,6 +125,17 @@ Anything the BDD scenarios above do not cover (infrastructure, performance, migr
 Code changes per service, in order. Read by `/feature-from-tests`.
 
 1. `<Service>`:
+
+## Parent contract
+
+Sub-tasks only (frontmatter `parent:`); delete for a top-level task. Copy the relevant
+lines from `source/<component>/CONTEXT.md` and the parent RFC. `npm run verify` checks that
+every parent id named here exists in the parent RFC.
+
+- **Assumes:** what this component relies on from the parent and the other components
+  (messages it receives, services it calls, delivery and ordering semantics).
+- **Guarantees:** the parent ids this sub-task satisfies, for example
+  `UC-<parent-task-id>-01.2`, `INV-<parent-task-id>-01`.
 
 ## Rollout
 

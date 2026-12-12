@@ -19,17 +19,35 @@ every decision is tracked next to the resources it affects. Do not change `tests
 Arguments: `$ARGUMENTS`. The first token is the task id, `<task-id>`.
 If it is missing, ask for it and stop.
 
+## Inputs
+
+Load only the files below. *Reference* files are the rules of the pipeline, the same for
+every task: follow them as constraints. *Working* files are this task's material: transform
+them. Read the sections named, not whole files, and do not open other files unless one of
+these points to them or the user asks; if you need more, say which file and why.
+
+| File | Kind | What to read |
+|------|------|--------------|
+| `.claude/skills/catalog-documentation-creator/SKILL.md` and its `references/<type>.md` | reference | only the resource types you change |
+| `events/AGENTS.md` and the bundled docs in `events/node_modules/@eventcatalog/core/dist/docs/` | reference | the pages for the resource types you change |
+| `.claude/rules/`, `docs/review-rules.md` | reference | rules for `events` and `general` |
+| `rfcs/<task-id>.md` on `rfc/<task-id>` | working | *Summary*, *Use cases* (ids and titles), *Invariants and models*, *Event catalog changes*, *Observability* (flow metrics) |
+| Catalog pages the RFC names in `events/` | working | the pages you add, change or deprecate, and the flows and domains that reference them |
+
 ## Step 1. Find the RFC
 
 1. Run `git status`. If there are uncommitted changes, ask the user how to proceed
    (never stash or discard them yourself).
 2. Check that branch `rfc/<task-id>` exists. If it does not, tell the user to run
    `/rfc-create <task-id>` first and stop.
-3. See what the RFC branch added compared with its base:
+3. Run `npm run pipeline:status -- <task-id>`. If an earlier step is out of date (it has
+   not merged the branch before it, or its ADR or tests lack RFC ids), tell the user and
+   suggest re-running that step first.
+4. See what the RFC branch added compared with its base:
    `git diff --name-status main...rfc/<task-id> -- rfcs/`
    and read every added or changed RFC file with `git show rfc/<task-id>:<path>`.
    Normally this is `rfcs/<task-id>.md`.
-4. If the RFC `status` is not `accepted`, or it has open questions that affect the
+5. If the RFC `status` is not `accepted`, or it has open questions that affect the
    catalog, list them and ask the user whether to continue.
 
 ## Step 2. Create the branch
@@ -107,12 +125,27 @@ Run in `events/`:
 - `npm run fitness`
 - `npm run build` if the user wants a full check (it is slow)
 
-Fix any errors you introduced. Report warnings to the user.
+Fix any errors you introduced. Report warnings to the user. Then run the checks in
+*Verify* below.
+
+## Verify against the layers above
+
+The catalog must agree with the RFC it refines:
+
+- `npm run lint` and `npm run fitness` in `events/` pass (Step 6).
+- `npm run verify -- <task-id> --stage event` passes: the ADR with `x-rfc: rfcs/<task-id>.md`
+  exists, its `x-use-cases` equal the RFC's use case ids, and every resource in
+  *Event catalog changes* exists at the RFC's version and is listed in the ADR's `appliesTo`.
+- By reading: every flow step the RFC describes is in the catalog flow, and the catalog
+  has no change the RFC does not list.
 
 ## Step 7. Commit
 
 1. `git add events/`
 2. Commit with the message `event(<task-id>): <short summary of catalog changes>`.
+   End the commit message with the trailer `Pipeline-Step: event`
+   (`git commit --trailer "Pipeline-Step: event"`): `scripts/human-edits.mjs` uses it to tell
+   the agent's commits from human edits.
 3. Do not push unless the user asks.
 
 ## Finish

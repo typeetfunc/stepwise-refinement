@@ -23,6 +23,22 @@ Arguments: `$ARGUMENTS`
 - Optional extra tokens: PR numbers, PR URLs, or a path to a file with exported review
   comments. If none are given, find the sources yourself (Step 1).
 
+## Inputs
+
+Load only the files below. *Reference* files are the rules of the pipeline, the same for
+every task: follow them as constraints. *Working* files are this task's material: transform
+them. Read the sections named, not whole files, and do not open other files unless one of
+these points to them or the user asks; if you need more, say which file and why.
+
+| File | Kind | What to read |
+|------|------|--------------|
+| `references/check-classes.md` | reference | all |
+| `.pipeline/config.yml` | reference | `review`, `checks` |
+| `docs/review-rules.md`, `.claude/rules/` | reference | all: existing rules, to update instead of duplicating |
+| `.pipeline/review/<task-id>.json` | working | the normalised review comments (Step 1) |
+| `.pipeline/review/<task-id>.human-edits.json` | working | the human edits on the step branches (Step 1) |
+| Diffs of the task's branches | working | only the hunks a comment or an edit points at |
+
 ## Step 1. Collect the review comments
 
 Collect comments from **all** branches of the task: `rfc/<task-id>`, `event/<task-id>`,
@@ -74,26 +90,41 @@ Providers:
 If no source is available, ask the user to paste the comments. Do not invent review
 feedback.
 
+**Human edits at the review gates (always, in addition to the provider).** A reviewer who
+fixes a step's output by hand gives the same signal as a comment, only without words. Run
+`node scripts/human-edits.mjs <task-id> --out .pipeline/review/<task-id>.human-edits.json`.
+It lists every non-merge commit on a step branch that is not the agent's (agent commits
+carry the trailer `Pipeline-Step: <step>`), one entry per changed file, in the same
+normalised format with `kind: "edit"`, the `step` and the diff in `diffHunk`. Use the commit
+message and the diff as the remark. Commits that only merge an upstream fix forward are
+not edits and are already skipped.
+
 Drop noise: bot status messages, "LGTM", thanks, questions that were only answered and led
 to no change. Keep remarks that asked for a change or stated a preference.
 
-Show the user how many comments you collected per branch before moving on. Keep the
+Show the user how many comments and how many human edits you collected per branch before
+moving on (the edit counts per step are the summary `human-edits.mjs` prints). Keep the
 comment ids: the registry links every rule to the comments it came from, and an adapter
 that supports it can later reply to or resolve those comments.
 
 ## Step 2. Distil the rules
 
-1. Group comments that express the same concern (even if worded differently or on
-   different files).
+1. Group comments and edits that express the same concern (even if worded differently or
+   on different files). An edit is usually its own bad / good example.
 2. For each group write **one rule**: a short imperative statement that is general enough
    to apply to future code, plus a *why* (the reviewer's reasoning) and one bad / good
    example taken from the reviewed diff.
 3. Skip one-off remarks that only concern this task's business logic; list them separately
    as "not generalised" so the user can override you.
-4. Check `docs/review-rules.md` and `.claude/rules/` for rules that already exist. If an
+4. When a group shows that a step's **input** was missing or vague (the agent did not know
+   something it should have, for example an edit that adds the same kind of RFC section
+   every time), the fix belongs in the step itself: its *Inputs* table, its *Verify*
+   section, `rfcs/TEMPLATE.md` or a reference file. Fix the source, not only this task's
+   output (Step 6).
+5. Check `docs/review-rules.md` and `.claude/rules/` for rules that already exist. If an
    existing rule covers the remark, the fact that it was broken again is a signal: either
    the rule is unclear, or it should be automated. Update it instead of adding a duplicate.
-5. Give each new rule a stable id: `R-<area>-<nnn>` (for example `R-events-004`).
+6. Give each new rule a stable id: `R-<area>-<nnn>` (for example `R-events-004`).
 
 ## Step 3. Decide how each rule is enforced
 
@@ -174,6 +205,14 @@ per rule:
 
 Also list the "not generalised" remarks from Step 2 under a short section for this task.
 
+## Verify against the layers above
+
+- `npm run check` passes; it runs `npm run verify`, which checks every layer of every task
+  merged so far.
+- Every new automated check was shown to catch the original problem (Step 5.4).
+- Every comment and every human edit in the collected list is covered by a rule, by a
+  change to a step's contract, or listed as "not generalised".
+
 ## Step 8. Verify and commit
 
 1. Run the full aggregate check (`npm run check` or equivalent) and the existing
@@ -181,7 +220,9 @@ Also list the "not generalised" remarks from Step 2 under a short section for th
    must pass.
 2. `git add` the changed config, scripts, CI, rules and `docs/review-rules.md`.
 3. Commit with the message `chore(<task-id>): rules from review` and list the rule ids in
-   the body.
+   the body. End the commit message with the trailer `Pipeline-Step: check`
+   (`git commit --trailer "Pipeline-Step: check"`): `scripts/human-edits.mjs` uses it to tell
+   the agent's commits from human edits.
 4. Do not push unless the user asks.
 
 ## Finish
@@ -189,7 +230,8 @@ Also list the "not generalised" remarks from Step 2 under a short section for th
 Tell the user:
 
 - the branch (`check/<task-id>`);
-- how many comments were collected and how many rules came out of them;
+- how many comments and human edits were collected per step and how many rules came out
+  of them;
 - which rules are now automated (tool, command) and proven to catch the original problem;
 - which rules became agent rules and where they are;
 - any new dependencies, CI changes, baselines or open decisions.
@@ -219,6 +261,7 @@ Installed check tools (root `package.json`, aggregated by `npm run check`):
 | dependency-cruiser 18 | `.dependency-cruiser.cjs` | layering, workflow determinism, forbidden imports |
 | EventCatalog linter + fitness | `events/`, `events/fitness/*.fitness.ts` | catalog rules |
 | Traceability | `scripts/traceability.mjs` | RFC id coverage by tests |
+| Cross-layer verify | `scripts/verify-layers.mjs`, `scripts/lib/pipeline.mjs` | agreement between RFC, catalog, tests and code |
 | StrykerJS | `stryker.config.mjs` | test strength |
 
 Not installed yet (add when a rule needs them): Semgrep, gitleaks, knip, CodeQL.
