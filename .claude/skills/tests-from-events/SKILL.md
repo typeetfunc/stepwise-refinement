@@ -22,21 +22,41 @@ writing tests.
 Arguments: `$ARGUMENTS`. The first token is the task id, `<task-id>`.
 If it is missing, ask for it and stop.
 
+## Inputs
+
+Load only the files below. *Reference* files are the rules of the pipeline, the same for
+every task: follow them as constraints. *Working* files are this task's material: transform
+them. Read the sections named, not whole files, and do not open other files unless one of
+these points to them or the user asks; if you need more, say which file and why.
+
+| File | Kind | What to read |
+|------|------|--------------|
+| `references/testing-techniques.md` | reference | all |
+| `tests/README.md`, `tests/harness/`, `tests/examples/` | reference | helpers, fixtures, conventions |
+| `.pipeline/config.yml` | reference | `tests`, `observability` |
+| `docs/observability-conventions.md` | reference | all |
+| `.claude/rules/`, `docs/review-rules.md` | reference | rules for `tests` and `general` |
+| `rfcs/<task-id>.md` on `event/<task-id>` | working | *Use cases (BDD)*, *Invariants and models*, *Observability*, *Integration test plan* |
+| `git diff rfc/<task-id>...event/<task-id> -- events/` | working | changed `index.mdx`, `schema.json`, flows and the ADR |
+
 ## Step 1. Gather the inputs
 
 1. Run `git status`. If there are uncommitted changes, ask the user how to proceed.
 2. Check that branch `event/<task-id>` exists. If not, tell the user to run
    `/events-from-rfc <task-id>` first and stop.
-3. Read the RFC `rfcs/<task-id>.md` on `event/<task-id>`. Your main inputs are:
+3. Run `npm run pipeline:status -- <task-id>`. If an earlier step is out of date (it has
+   not merged the branch before it, or its ADR or tests lack RFC ids), tell the user and
+   suggest re-running that step first.
+4. Read the RFC `rfcs/<task-id>.md` on `event/<task-id>`. Your main inputs are:
    - *Use cases (BDD)*: scenario ids `UC-<task-id>-NN.M` with Given / When / Then;
    - *Invariants and models*: invariants `INV-<task-id>-NN` and state models;
    - *Observability*: required logs, spans and metrics per scenario;
    - *Integration test plan*: anything else.
-4. Read the catalog changes: `git diff --stat rfc/<task-id>...event/<task-id> -- events/`
+5. Read the catalog changes: `git diff --stat rfc/<task-id>...event/<task-id> -- events/`
    and the changed `index.mdx`, `schema.json`, flow and ADR files. Schemas are the
    contracts the tests must check; flows define the expected span chains and metric labels.
-5. Read `docs/observability-conventions.md`, `.pipeline/config.yml` (stack and test tools
-   chosen by `/pipeline-init`) and the rules in `.claude/rules/`.
+6. Load the reference files from *Inputs* (stack and test tools chosen by
+   `/pipeline-init`, conventions, rules).
 
 ## Step 2. Create the branch
 
@@ -119,9 +139,9 @@ Update or remove existing tests that contradict the new behaviour, and say so.
 ## Step 6. Traceability
 
 Make sure every scenario id has both a `[bb]` and an `[obs]` test and every invariant id
-has a property or model-based test. If the repository has a traceability check (script,
-fitness function, or rule in `docs/review-rules.md`), run it; otherwise list the mapping
-in the commit body.
+has a property or model-based test. Run `npm run verify -- <task-id> --stage test` (it
+includes the traceability check, see *Verify*); if the repository has no such script, list
+the mapping in the commit body.
 
 ## Step 7. Run the tests
 
@@ -132,11 +152,25 @@ Run the test command from `tests/README.md`. Confirm that:
 - new tests fail only because the feature is not implemented yet (not because of
   mistakes in the tests or in telemetry capture).
 
+## Verify against the layers above
+
+The tests must cover the RFC and the catalog they refine:
+
+- `npm run verify -- <task-id> --stage test` passes: everything from the event stage still
+  holds, and every scenario id has a `[bb]` and an `[obs]` test and every invariant id a
+  property or model-based test (traceability).
+- Every log, span and metric in the RFC *Observability* table is asserted in an `[obs]` test.
+- Payloads are validated against schemas loaded from `events/`, never copied into `tests/`.
+- New tests fail only because the feature is missing (Step 7).
+
 ## Step 8. Commit
 
 1. `git add tests/`
 2. Commit with the message `test(<task-id>): <short summary>` and list in the body the
    mapping scenario id → black-box test, white-box test; invariant id → test.
+   End the commit message with the trailer `Pipeline-Step: test`
+   (`git commit --trailer "Pipeline-Step: test"`): `scripts/human-edits.mjs` uses it to tell
+   the agent's commits from human edits.
 3. Do not push unless the user asks.
 
 ## Finish

@@ -10,3 +10,7 @@ Use cases are written as BDD scenarios with stable ids (`UC-<task-id>-NN.M`), in
 `INV-<task-id>-NN`. Tests reference these ids: every scenario gets a black-box and an
 observability test. `/events-from-rfc` also records each RFC as an ADR in the catalog
 (`events/adrs/<task-id>/`).
+
+When one component's part of a task needs its own refinement, it becomes a sub-task
+`<task-id>-<component>` with its own RFC, `parent: <task-id>` in the frontmatter and a
+*Parent contract* section, and runs the same pipeline on its own branches.

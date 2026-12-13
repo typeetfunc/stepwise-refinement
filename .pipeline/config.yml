@@ -35,6 +35,9 @@ tests:
     property: npm run test:property
     model: npm run test:model
     traceability: npm run traceability
+    verify: npm run verify -- <task-id> --stage <step>
+    status: npm run pipeline:status -- <task-id>
+    humanEdits: npm run human-edits -- <task-id> --out .pipeline/review/<task-id>.human-edits.json
 observability:
   sdk: opentelemetry          # source/ uses only @opentelemetry/api and @opentelemetry/api-logs
   capture: in-memory          # tests/harness/telemetry.ts registers SDK providers with in-memory exporters
@@ -42,7 +45,7 @@ observability:
   backends: { metrics: Prometheus via OTLP, traces: Tempo/Jaeger via OTLP, logs: Loki via OTLP }
 checks:
   aggregate: npm run check
-  tools: [tsc, eslint 10 + typescript-eslint, prettier 3, dependency-cruiser 18, eventcatalog-linter, eventcatalog fitness, scripts/traceability.mjs]
+  tools: [tsc, eslint 10 + typescript-eslint, prettier 3, dependency-cruiser 18, eventcatalog-linter, eventcatalog fitness, scripts/verify-layers.mjs]
 # Review host (written before /pipeline-init, kept as is)
 review:
   provider: forgejo

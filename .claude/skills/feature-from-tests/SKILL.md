@@ -17,17 +17,33 @@ matches the contracts in the event catalog, is fully observable, and makes the t
 Arguments: `$ARGUMENTS`. The first token is the task id, `<task-id>`.
 If it is missing, ask for it and stop.
 
+## Inputs
+
+Load only the files below. *Reference* files are the rules of the pipeline, the same for
+every task: follow them as constraints. *Working* files are this task's material: transform
+them. Read the sections named, not whole files, and do not open other files unless one of
+these points to them or the user asks; if you need more, say which file and why.
+
+| File | Kind | What to read |
+|------|------|--------------|
+| `source/README.md`, `source/<component>/CONTEXT.md` of each component you change | reference | stack, layout, parent contract, local rules |
+| `.pipeline/config.yml` | reference | `components`, `tests.mutation`, `observability` |
+| `docs/observability-conventions.md` | reference | all |
+| `.claude/rules/`, `docs/review-rules.md` | reference | rules for `source` and `general` |
+| `rfcs/<task-id>.md` on `test/<task-id>` | working | *Proposal*, *Use cases* (ids and Then steps), *Observability*, *Implementation plan* |
+| `git diff rfc/<task-id>...event/<task-id> -- events/` | working | schemas and channels of the messages you produce or consume, the ADR |
+| `git diff event/<task-id>...test/<task-id> -- tests/` | working | the new tests and `tests/<task-id>/system.ts` |
+| Code of the components you change | working | the files the plan names |
+
 ## Step 1. Gather the inputs
 
 1. Run `git status`. If there are uncommitted changes, ask the user how to proceed.
 2. Check that branch `test/<task-id>` exists. If not, tell the user to run
    `/tests-from-events <task-id>` first and stop.
-3. Read, on `test/<task-id>`:
-   - the RFC `rfcs/<task-id>.md`, especially *Use cases*, *Observability* and
-     *Implementation plan*;
-   - the catalog changes and the ADR: `git diff rfc/<task-id>...event/<task-id> -- events/`;
-   - the new tests: `git diff event/<task-id>...test/<task-id> -- tests/`;
-   - `docs/observability-conventions.md`, `.pipeline/config.yml` and `.claude/rules/`.
+3. Run `npm run pipeline:status -- <task-id>`. If an earlier step is out of date (it has
+   not merged the branch before it, or its ADR or tests lack RFC ids), tell the user and
+   suggest re-running that step first.
+4. Load the files from *Inputs*, on `test/<task-id>`.
 
 ## Step 2. Create the branch
 
@@ -94,11 +110,26 @@ tell the user rather than silently diverging from it.
 3. Run `npm run lint` and `npm run fitness` in `events/` to make sure the catalog still
    holds.
 
+## Verify against the layers above
+
+The code must agree with every layer above it:
+
+- `npm run verify -- <task-id> --stage feature` passes: all earlier layers still hold, and
+  every message the RFC adds or changes is referenced in `source/`.
+- Tests and mutation testing pass (Step 5).
+- By reading: every message the code publishes or consumes is in that service's `sends` /
+  `receives` in the catalog, with the same version and channel; every catalog flow step the
+  RFC changes is emitted as a span and a flow-step metric.
+- `git diff test/<task-id>...HEAD -- rfcs/ events/ tests/` is empty: this step changed only
+  `source/`.
+
 ## Step 6. Commit
 
 1. `git add source/`
 2. Commit with the message `feat(<task-id>): <short summary>`; in the body, the mutation
-   score and any accepted surviving mutants.
+   score and any accepted surviving mutants. End the commit message with the trailer `Pipeline-Step: feature`
+   (`git commit --trailer "Pipeline-Step: feature"`): `scripts/human-edits.mjs` uses it to tell
+   the agent's commits from human edits.
 3. Do not push or open a pull request unless the user asks.
 
 ## Finish

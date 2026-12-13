@@ -20,6 +20,7 @@ events/    EventCatalog (domains, services, messages, schemas, fitness rules)
 tests/     integration tests
 source/    service code
 docs/      review rules registry, observability conventions, theoretical background
+scripts/   traceability, cross-layer verify, pipeline status, human edits, Forgejo adapter
 .pipeline/ stack and tools (config.yml), init guard
 .claude/skills/
   rfc-create, events-from-rfc, tests-from-events, feature-from-tests,
@@ -32,7 +33,20 @@ The official skills are taken from [event-catalog/skills](https://github.com/eve
 
 How to run the catalog — see [`events/README.md`](events/README.md).
 
-Theoretical background (stepwise refinement, Event-B, contract-based design, SDD): [`docs/refinement-background.md`](docs/refinement-background.md).
+Every step's `SKILL.md` is a stage contract: an *Inputs* table (which reference and working
+files to load, and which sections) and a *Verify* section (how the output is checked
+against the layers above it). Three scripts support the chain:
+
+| Command | What it does |
+|---------|--------------|
+| `npm run verify -- <task-id> [--stage <step>]` | Cross-layer check: ADR and catalog match the RFC, tests cover every id, code references every new message, sub-task contracts name real parent ids. Part of `npm run check`. |
+| `npm run pipeline:status -- <task-id>` | Which step branches have not merged the step before them, which RFC ids the ADR or tests still lack, and agent vs human commits per step. |
+| `npm run human-edits -- <task-id>` | Human commits on step branches in the review-comment format, so `/rules-from-review` learns from edits as well as comments. |
+
+A component's part of a task can become a sub-task `<task-id>-<component>` with its own
+run of the pipeline; `source/<component>/CONTEXT.md` holds that component's contract.
+
+Theoretical background (stepwise refinement, Event-B, contract-based design, SDD, ICM): [`docs/refinement-background.md`](docs/refinement-background.md).
 
 Branch review happens in a local Forgejo (MRs are opened automatically on push, `/rules-from-review` pulls comments from them and replies): [`docs/forgejo.md`](docs/forgejo.md).
 

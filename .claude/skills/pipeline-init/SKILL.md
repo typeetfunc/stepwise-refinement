@@ -77,12 +77,16 @@ For each component, with pinned versions:
    - one tiny example of each test kind (black-box, observability, property-based,
      model-based) against the existing catalog, so the setup is proven to work;
    - a traceability check that every `UC-*` scenario id in `rfcs/` has a `[bb]` and an
-     `[obs]` test, and every `INV-*` id has a property or model-based test.
+     `[obs]` test, and every `INV-*` id has a property or model-based test
+     (`scripts/traceability.mjs`, reused by the cross-layer check `scripts/verify-layers.mjs`).
 3. Configure mutation testing (incremental / changed files) with the agreed threshold.
 4. Add the quality tools from Step 2.5 with a minimal config.
 5. Add scripts: `test`, `test:bb`, `test:obs`, `test:property`, `test:model`, `mutation`,
-   `traceability`, and an aggregate `check` (lint, format check, architecture, catalog
-   `lint` + `fitness`, traceability). Add them to pre-commit and CI if those exist.
+   `traceability`, `verify` (`scripts/verify-layers.mjs`), `pipeline:status`
+   (`scripts/pipeline-status.mjs`), `human-edits` (`scripts/human-edits.mjs`), and an
+   aggregate `check` (lint, format check, architecture, catalog `lint` + `fitness`,
+   `verify`). Add them to pre-commit and CI if those exist. The three pipeline scripts are
+   stack-neutral (Node only); keep them even when the components use another language.
 6. Run every script once and fix the setup until it works.
 
 ## Step 4. Write the configuration
@@ -113,6 +117,9 @@ tests:
     blackBox: <command>
     observability: <command>
     traceability: <command>
+    verify: npm run verify -- <task-id> --stage <step>
+    status: npm run pipeline:status -- <task-id>
+    humanEdits: npm run human-edits -- <task-id> --out .pipeline/review/<task-id>.human-edits.json
 observability:
   sdk: opentelemetry
   capture: <in-memory | collector>
@@ -147,6 +154,12 @@ generic instructions:
 - `tests/README.md`, `source/README.md` — how to build, run and test.
 - `docs/observability-conventions.md` — the "Stack specifics" section: SDK packages,
   exporters, capture in tests, backends.
+
+Then write `source/<component>/CONTEXT.md` for every component from
+[references/component-context.md](references/component-context.md): the component's own
+routing file, read by the pipeline skills when a task or a sub-task changes it. Fill in
+what Step 2 established; leave the contract lines the catalog does not define yet as
+`TODO` for the first RFC that touches the component.
 
 ## Step 6. Write the guard and commit
 

@@ -26,6 +26,25 @@ Arguments: `$ARGUMENTS`
 Normalise `<task-id>` for branch and file names: keep letters, digits, `-` and `_`,
 replace anything else with `-`.
 
+## Inputs
+
+Load only the files below. *Reference* files are the rules of the pipeline, the same for
+every task: follow them as constraints. *Working* files are this task's material: transform
+them. Read the sections named, not whole files, and do not open other files unless one of
+these points to them or the user asks; if you need more, say which file and why.
+
+| File | Kind | What to read |
+|------|------|--------------|
+| `rfcs/TEMPLATE.md`, `rfcs/README.md` | reference | the whole template: the RFC keeps every section |
+| `docs/observability-conventions.md` | reference | naming of logs, spans and metrics |
+| `.claude/rules/`, `docs/review-rules.md` | reference | rules for `rfcs` and `general` |
+| `source/<component>/CONTEXT.md` of each component the task touches | reference | stack, parent contract, local rules |
+| Catalog pages in `events/` the task touches (domains, services, messages, channels, flows) | reference (current system) | frontmatter, `sends` / `receives`, flow steps; not schemas of unrelated messages |
+| Earlier RFCs in `rfcs/` and ADRs in `events/adrs/` in the same area | reference (current system) | *Summary*, *Event catalog changes*, *Invariants and models* |
+| The task description (arguments or the user) | working | all |
+| `rfcs/<task-id>.md`, if it exists | working | all: refine it, never renumber ids |
+| `tests/`, `source/` | working (current system) | only to understand what exists today |
+
 ## Step 1. Prepare the branch
 
 1. Run `git status`. If the working tree has uncommitted changes, show them and ask the
@@ -37,16 +56,8 @@ replace anything else with `-`.
 
 ## Step 2. Understand the context
 
-Before asking questions, read what already exists so your questions are informed:
-
-- `rfcs/README.md` and `rfcs/TEMPLATE.md` (the RFC format you must follow).
-- Earlier RFCs in `rfcs/` and ADRs in `events/adrs/` that touch the same area.
-- The event catalog in `events/`: domains, services, events, commands, queries,
-  channels, flows and their `sends` / `receives` relations. This is the source of truth
-  for the current architecture.
-- `docs/observability-conventions.md` and the rules in `.claude/rules/` and
-  `docs/review-rules.md`.
-- `tests/` and `source/` only to understand what exists today.
+Before asking questions, load the files from *Inputs* so your questions are informed.
+The event catalog in `events/` is the source of truth for the current architecture.
 
 ## Step 3. Work out the RFC with the user
 
@@ -64,6 +75,13 @@ Cover at least:
 - **Invariants and lifecycle**: what must always hold, which states an entity goes through.
 - **Observability**: how an operator would see each scenario in logs, traces and metrics.
 - **Rollout**: migration, feature flags, monitoring, open risks.
+- **Components**: which components from `.pipeline/config.yml` change. When a component's
+  part needs its own refinement (its own internal messages, a library API, its own
+  invariants), propose a **sub-task** `<task-id>-<component>` instead of putting that
+  detail in this RFC. The sub-task runs the same pipeline with its own branches; its RFC
+  sets `parent: <task-id>` and a *Parent contract* section: what it assumes from the parent
+  and the other components, and which parent ids (`UC-<task-id>-…`, `INV-<task-id>-…`) it
+  guarantees.
 
 Stop asking when the RFC can be implemented without guessing. Record anything that is
 still undecided under *Open questions* rather than inventing an answer.
@@ -87,14 +105,29 @@ template. Later pipeline steps read these sections, so make them precise:
   following `docs/observability-conventions.md`. A change to a catalog flow must show up
   in metrics.
 - **Implementation plan**: the code changes per service, in order.
+- **Parent contract** (sub-tasks only): `parent: <task-id>` in the frontmatter, then the
+  assumptions and the parent ids this sub-task guarantees.
 
 Set `status: draft` in the frontmatter. Show the user the full RFC and apply their
 edits until they say it is ready, then set `status: accepted`.
 
+## Verify against the layers above
+
+Before committing, check the RFC against its inputs:
+
+- `npm run verify -- <task-id> --stage rfc` passes. For a sub-task it checks that every
+  parent id named in *Parent contract* exists in the parent RFC.
+- Every scenario id appears in the *Observability* table; every invariant has a scope;
+  every resource in *Event catalog changes* has a producer and a consumer.
+- When refining an existing RFC, no id was renumbered: compare with
+  `git show main:rfcs/<task-id>.md` if it exists there.
+
 ## Step 5. Commit
 
 1. `git add rfcs/<task-id>.md` (plus any RFC index you updated).
-2. Commit with the message `rfc(<task-id>): <short title>`.
+2. Commit with the message `rfc(<task-id>): <short title>`. End the commit message with the trailer `Pipeline-Step: rfc`
+   (`git commit --trailer "Pipeline-Step: rfc"`): `scripts/human-edits.mjs` uses it to tell
+   the agent's commits from human edits.
 3. Do not push unless the user asks.
 
 ## Finish

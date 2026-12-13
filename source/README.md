@@ -35,4 +35,10 @@ npm run mutation                 # StrykerJS
 npm run check
 ```
 
+Every component has a `source/<component>/CONTEXT.md` (written by `/pipeline-init` from
+`.claude/skills/pipeline-init/references/component-context.md`): its stack, its contract
+with the parent system (guarantees and assumptions) and its local rules. The pipeline
+skills read it before changing the component, and a sub-task `<task-id>-<component>`
+starts from it.
+
 Components are documented below as they are added.
